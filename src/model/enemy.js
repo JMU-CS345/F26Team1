@@ -2,6 +2,45 @@
 let MIN_ROOM_SKELETONS = 1;
 let MAX_ROOM_SKELETONS = 3;
 let ENEMY_TYPES = ["skeleton", "slime", "zombie"];
+let ENEMY_HITS_TO_DEFEAT = { slime: 2, skeleton: 3, zombie: 4 };
+let ENEMY_HITBOXES = {
+  slime: { size: 0.5, rowOffset: 0.1, colOffset: 0 },
+  skeleton: { size: 0.8, rowOffset: 0, colOffset: 0 },
+  zombie: { size: 1, rowOffset: 0, colOffset: 0 }
+};
+
+function isPlayerOverlappingEnemy(enemy, playerRow, playerCol, playerSize) {
+  let hitbox = ENEMY_HITBOXES[enemy.type];
+  let overlapDistance = playerSize / 2 + hitbox.size / 2;
+  let hitboxRow = enemy.row + hitbox.rowOffset;
+  let hitboxCol = enemy.col + hitbox.colOffset;
+
+  return Math.abs(playerRow - hitboxRow) < overlapDistance &&
+    Math.abs(playerCol - hitboxCol) < overlapDistance;
+}
+
+function damageEnemy(enemy, playerRow, playerCol, now) {
+  enemy.health--;
+  enemy.redFlashUntil = now + 1000;
+
+  let hitbox = ENEMY_HITBOXES[enemy.type];
+  let rowDirection = enemy.row + hitbox.rowOffset - playerRow;
+  let colDirection = enemy.col + hitbox.colOffset - playerCol;
+  let distance = Math.sqrt(
+    rowDirection * rowDirection + colDirection * colDirection);
+
+  if (distance === 0) {
+    rowDirection = -1;
+    colDirection = 0;
+  } else {
+    rowDirection /= distance;
+    colDirection /= distance;
+  }
+
+  enemy.knockbackRow = rowDirection;
+  enemy.knockbackCol = colDirection;
+  enemy.knockbackUntil = now + 200;
+}
 
 function spawnEnemies(room, playerRow, playerCol) {
   let candidates = [];
@@ -27,7 +66,19 @@ function spawnEnemies(room, playerRow, playerCol) {
     let candidateIndex = Math.floor(Math.random() * candidates.length);
     let position = candidates.splice(candidateIndex, 1)[0];
     let type = ENEMY_TYPES[Math.floor(Math.random() * ENEMY_TYPES.length)];
-    enemies.push({ row: position.row + 0.5, col: position.col + 0.5, type: type });
+    let health = ENEMY_HITS_TO_DEFEAT[type];
+    enemies.push({
+      row: position.row + 0.5,
+      col: position.col + 0.5,
+      type: type,
+      health: health,
+      maxHealth: health,
+      playerOverlapping: false,
+      redFlashUntil: 0,
+      knockbackUntil: 0,
+      knockbackRow: 0,
+      knockbackCol: 0
+    });
   }
 
   return enemies;

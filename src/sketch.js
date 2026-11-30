@@ -14,6 +14,7 @@ let playerCol = 0;
 let playerMage = DEFAULT_MAGE_TYPE;
 let PLAYER_SIZE = 0.6;
 let PLAYER_SPEED = 0.09;
+let hitboxesVisible = false;
 
 // Town progression is separate from the map artwork.
 let currentTown = 1;
@@ -68,6 +69,7 @@ function draw() {
     // checkDoors() might have switched us into a town.
     if (screen === "game") {
       drawEnemyMovement();
+      checkEnemyPlayerContact();
       drawRoom(currentRoom, dungeon.theme);
       drawRoomEnemies(currentRoom);
       drawPlayer(tileToPixelX(playerCol),
@@ -236,6 +238,23 @@ function checkDoors() {
   }
 }
 
+function checkEnemyPlayerContact() {
+  for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
+    let enemy = currentRoom.enemies[i];
+    let overlapping = isPlayerOverlappingEnemy(
+      enemy, playerRow, playerCol, PLAYER_SIZE);
+
+    if (overlapping && !enemy.playerOverlapping) {
+      damageEnemy(enemy, playerRow, playerCol, millis());
+    }
+    enemy.playerOverlapping = overlapping;
+
+    if (enemy.health <= 0) {
+      currentRoom.enemies.splice(i, 1);
+    }
+  }
+}
+
 // Enter the room on the other side of a dungeon door.
 function goToRoom(directionName) {
   let d = getDirection(directionName);
@@ -315,6 +334,11 @@ function keyPressed() {
     return false;
   }
 
+  if (key === "h" || key === "H") {
+    hitboxesVisible = !hitboxesVisible;
+    return false;
+  }
+
   // No E interaction and no T path overlay in normal gameplay.
   // Optional quick test: ?testFlow=1 and N advances to the next area.
   let testMode = new URLSearchParams(
@@ -339,6 +363,14 @@ function drawEnemyMovement() {
 
   for (let i = 0; i < currentRoom.enemies.length; i++) {
     let enemy = currentRoom.enemies[i];
+
+    if (enemy.knockbackUntil > millis()) {
+      moveEnemy(enemy,
+        enemy.row + enemy.knockbackRow * 0.05,
+        enemy.col + enemy.knockbackCol * 0.05);
+      continue;
+    }
+
     let rowDifference = playerRow - enemy.row;
     let colDifference = playerCol - enemy.col;
 
@@ -355,16 +387,20 @@ function drawEnemyMovement() {
     let nextRow = enemy.row + (rowDifference / distance) * speed;
     let nextCol = enemy.col + (colDifference / distance) * speed;
 
-    if (canStandAt(nextRow, nextCol)) {
+    moveEnemy(enemy, nextRow, nextCol);
+  }
+}
+
+function moveEnemy(enemy, nextRow, nextCol) {
+  if (canStandAt(nextRow, nextCol)) {
+    enemy.row = nextRow;
+    enemy.col = nextCol;
+  } else {
+    if (canStandAt(nextRow, enemy.col)) {
       enemy.row = nextRow;
+    }
+    if (canStandAt(enemy.row, nextCol)) {
       enemy.col = nextCol;
-    } else {
-      if (canStandAt(nextRow, enemy.col)) {
-        enemy.row = nextRow;
-      }
-      if (canStandAt(enemy.row, nextCol)) {
-        enemy.col = nextCol;
-      }
     }
   }
 }

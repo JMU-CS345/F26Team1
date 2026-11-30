@@ -8,6 +8,9 @@ describe("spawnEnemies", function () {
     expect(enemies.length).toBeLessThanOrEqual(3);
     for (let i = 0; i < enemies.length; i++) {
       expect(ENEMY_TYPES).toContain(enemies[i].type);
+      expect(enemies[i].health).toBe(
+        ENEMY_HITS_TO_DEFEAT[enemies[i].type]);
+      expect(enemies[i].maxHealth).toBe(enemies[i].health);
     }
   });
 
@@ -30,5 +33,34 @@ describe("spawnEnemies", function () {
       expect(positions.indexOf(key)).toBe(-1);
       positions.push(key);
     }
+  });
+
+  it("damages the enemy and sets a knockback direction away from the player", function () {
+    let enemy = {
+      row: 3,
+      col: 4,
+      health: 3,
+      redFlashUntil: 0,
+      knockbackUntil: 0,
+      knockbackRow: 0,
+      knockbackCol: 0
+    };
+
+    damageEnemy(enemy, 3, 3, 500);
+
+    expect(enemy.health).toBe(2);
+    expect(enemy.redFlashUntil).toBe(1500);
+    expect(enemy.knockbackUntil).toBe(700);
+    expect(enemy.knockbackRow).toBe(0);
+    expect(enemy.knockbackCol).toBe(1);
+  });
+
+  it("uses smaller, offset hitboxes for slimes and smaller hitboxes for skeletons", function () {
+    let slime = { type: "slime", row: 5, col: 5 };
+    let skeleton = { type: "skeleton", row: 5, col: 5 };
+
+    expect(isPlayerOverlappingEnemy(slime, 5.6, 5, 0.6)).toBe(true);
+    expect(isPlayerOverlappingEnemy(slime, 5.7, 5, 0.6)).toBe(false);
+    expect(isPlayerOverlappingEnemy(skeleton, 5.75, 5, 0.6)).toBe(false);
   });
 });
