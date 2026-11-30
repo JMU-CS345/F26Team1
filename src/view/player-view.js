@@ -56,6 +56,17 @@ function drawPlayer(x, y, mageType) {
     image(img, x, y, charWidth * MAGE_SCALE, charHeight * MAGE_SCALE, 0, 0, charWidth, charHeight);
   }
   pop();
+
+  if (hitboxesVisible) {
+    push();
+    noFill();
+    stroke(0, 255, 0);
+    strokeWeight(2);
+    rectMode(CENTER);
+    let hitboxSize = getTileSize() * PLAYER_SIZE;
+    rect(x, y, hitboxSize, hitboxSize);
+    pop();
+  }
 }
 
 // Checks if the any of the WASD keys are currently held down, 
