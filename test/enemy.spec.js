@@ -37,6 +37,7 @@ describe("spawnEnemies", function () {
 
   it("damages the enemy and sets a knockback direction away from the player", function () {
     let enemy = {
+      type: "skeleton",
       row: 3,
       col: 4,
       health: 3,
