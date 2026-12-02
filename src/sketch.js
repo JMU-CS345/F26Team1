@@ -16,6 +16,9 @@ let PLAYER_SIZE = 0.6;
 let PLAYER_SPEED = 0.09;
 let hitboxesVisible = false;
 
+//The mage's hearts. Made fresh every run.
+let player = makePlayer();
+
 // Town progression is separate from the map artwork.
 let currentTown = 1;
 let finishedThreeDungeons = false;
@@ -35,6 +38,7 @@ function preload() {
   loadMageImages();
   loadEnemyImages();
   loadDecorImages();
+  loadHeartImages();
   preloadTown();
 
   titleImage = loadImage("assets/title-image.png");
@@ -70,11 +74,19 @@ function draw() {
     if (screen === "game") {
       drawEnemyMovement();
       checkEnemyPlayerContact();
+    }
+
+    //Getting hit might have ended the run.
+    if (screen === "game") {
       drawRoom(currentRoom, dungeon.theme);
       drawRoomEnemies(currentRoom);
-      drawPlayer(tileToPixelX(playerCol),
-        tileToPixelY(playerRow), playerMage);
+      //The mage blinks while it is safe after a hit
+      if (!isPlayerSafe(player, millis()) || Math.floor(millis() / 100) % 2 === 0) {
+        drawPlayer(tileToPixelX(playerCol),
+          tileToPixelY(playerRow), playerMage);
+      }
       drawDungeonLabel(dungeonNumber, dungeon.theme);
+      drawPlayerHealth(player);
     }
   } else if (screen === "town") {
     drawTown();
@@ -84,6 +96,8 @@ function draw() {
     drawCreditsScreen();
   } else if (screen === "playAgain") {
     drawPlayAgainScreen();
+  } else if (screen === "gameOver") {
+    drawGameOverScreen();
   }
 }
 
@@ -102,6 +116,9 @@ function startDungeon() {
 
 // The gold-framed EXIT leads to a town, except after Dungeon 3.
 function finishDungeon() {
+  //Finishing a dungeon heals you all the way
+  restorePlayerHealth(player);
+
   if (dungeonNumber >= 3) {
     finishedThreeDungeons = true;
     beginVictory();
@@ -181,6 +198,7 @@ function cancelTownPortal() {
 
 // Both Yes buttons after the credits restart in Dungeon 1.
 function restartMageQuest() {
+  player = makePlayer();
   dungeonNumber = 1;
   currentTown = 1;
   finishedThreeDungeons = false;
@@ -249,6 +267,15 @@ function checkEnemyPlayerContact() {
     }
     enemy.playerOverlapping = overlapping;
 
+    //Touching an enemy takes hearts, but only once per cooldown
+    if (overlapping) {
+      hurtPlayer(player, getEnemyDamage(enemy.type), millis());
+      if (isPlayerDead(player)) {
+        beginGameOver(dungeonNumber);
+        return;
+      }
+    }
+
     if (enemy.health <= 0) {
       currentRoom.enemies.splice(i, 1);
     }
@@ -299,6 +326,13 @@ function mouseClicked() {
     return;
   }
 
+  if (screen === "gameOver") {
+    if (clickedGameOverButton(mouseX, mouseY)) {
+      screen = "start";
+    }
+    return;
+  }
+
   if (screen === "start" && mouseOverButton()) {
     screen = "mageSelect";
   } else if (screen === "mageSelect") {
@@ -314,6 +348,7 @@ function mouseClicked() {
 
 function mageSelectButtonPressed(mage) {
   playerMage = mage;
+  player = makePlayer();
   dungeonNumber = 1;
   currentTown = 1;
   finishedThreeDungeons = false;
@@ -336,6 +371,12 @@ function keyPressed() {
 
   if (key === "h" || key === "H") {
     hitboxesVisible = !hitboxesVisible;
+    return false;
+  }
+
+  //Enter on the game over screen goes back to the start screen
+  if (screen === "gameOver" && keyCode === ENTER) {
+    screen = "start";
     return false;
   }
 
