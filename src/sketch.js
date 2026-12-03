@@ -14,7 +14,11 @@ let playerCol = 0;
 let playerMage = DEFAULT_MAGE_TYPE;
 let PLAYER_SIZE = 0.6;
 let PLAYER_SPEED = 0.09;
-let hitboxesVisible = false;
+let weaponInputPressed = false;
+let weaponWaitUntil = 0;
+let weaponAttacking = false;
+let weaponCanAttack = true;
+let hitboxesVisible = true;
 
 //The mage's hearts. Made fresh every run.
 let player = makePlayer();
@@ -72,6 +76,14 @@ function draw() {
 
     // checkDoors() might have switched us into a town.
     if (screen === "game") {
+      checkAttackInput();
+      if (!weaponCanAttack && millis() > weaponWaitUntil) weaponCanAttack = true;
+      //Check if the weapon can be used and is pressed, then set a timer for weapon cooldown.
+      if (weaponCanAttack && weaponInputPressed) {
+        weaponCanAttack = false;
+        weaponAttacking = true;
+        weaponWaitUntil = millis() + 5000;
+      }
       drawEnemyMovement();
       checkEnemyPlayerContact();
     }
@@ -80,6 +92,10 @@ function draw() {
     if (screen === "game") {
       drawRoom(currentRoom, dungeon.theme);
       drawRoomEnemies(currentRoom);
+      //If attacking is true draw the weapon's attack
+      if (weaponAttacking) {
+        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow));
+      }
       //The mage blinks while it is safe after a hit
       if (!isPlayerSafe(player, millis()) || Math.floor(millis() / 100) % 2 === 0) {
         drawPlayer(tileToPixelX(playerCol),
@@ -306,6 +322,11 @@ function goToRoom(directionName) {
     currentRoom.enemies = spawnEnemies(currentRoom,
       playerRow, playerCol);
   }
+}
+
+function checkAttackInput() {
+  if (keyIsDown(69)) weaponInputPressed = true;
+  else weaponInputPressed = false;
 }
 
 function mouseClicked() {
