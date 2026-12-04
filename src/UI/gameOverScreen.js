@@ -30,6 +30,7 @@ function drawGameOverScreen() {
   let alpha = min(255, elapsed / 4);
 
   push();
+  noStroke();
   textAlign(CENTER, CENTER);
   textFont("Georgia");
   textStyle(BOLD);
