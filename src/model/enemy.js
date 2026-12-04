@@ -75,6 +75,8 @@ function spawnEnemies(room, playerRow, playerCol) {
       health: health,
       maxHealth: health,
       playerOverlapping: false,
+      weaponOverlapping: false,
+      spellImmunityTimer: 0,
       redFlashUntil: 0,
       knockbackUntil: 0,
       knockbackRow: 0,

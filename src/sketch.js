@@ -14,6 +14,11 @@ let playerCol = 0;
 let playerMage = DEFAULT_MAGE_TYPE;
 let PLAYER_SIZE = 0.6;
 let PLAYER_SPEED = 0.09;
+let weaponInputPressed = false;
+let weaponWaitUntil = 0;
+let weaponAttacking = false;
+let weaponCanAttack = true;
+let spellWaitUntil = 0;
 let hitboxesVisible = false;
 
 // Progression survives replacement of the live mage after death.
@@ -75,6 +80,17 @@ function draw() {
 
       // checkDoors() might have switched us into a town.
       if (screen === "game") {
+        moveSpells();
+        checkSpellsEnemyContact();
+        checkAttackInput();
+        if (!weaponCanAttack && millis() >= weaponWaitUntil) weaponCanAttack = true;
+        if (weaponCanAttack && weaponInputPressed) {
+          weaponCanAttack = false;
+          weaponAttacking = true;
+          weaponWaitUntil = millis() + 5000;
+          for (const enemy of currentRoom.enemies) enemy.weaponOverlapping = false;
+        }
+        if (weaponAttacking) checkWeaponEnemyContact();
         drawEnemyMovement();
         checkEnemyPlayerContact();
       }
@@ -83,6 +99,11 @@ function draw() {
     //Getting hit might have ended the run.
     if (screen === "game") {
       drawRoom(currentRoom, dungeon.theme);
+      //If attacking is true draw the weapon's attack
+      if (weaponAttacking) {
+        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), Boolean(developerMenu));
+      }
+      drawSpells();
       drawRoomEnemies(currentRoom);
       //The mage blinks while it is safe after a hit
       if (!isPlayerSafe(player, millis()) || Math.floor(millis() / 100) % 2 === 0) {
@@ -110,6 +131,10 @@ function draw() {
 
 // Generate a new random dungeon. The mage type stays the same.
 function startDungeon() {
+  clearRoomAttacks();
+  weaponWaitUntil = 0;
+  weaponCanAttack = true;
+  spellWaitUntil = 0;
   dungeon = generateDungeon();
   currentRoom = dungeon.rooms[dungeon.startRow][dungeon.startCol];
   playerRow = MIDDLE_ROW + 0.5;
@@ -125,6 +150,7 @@ function startDungeon() {
 function finishDungeon() {
   //Finishing a dungeon heals you all the way
   restorePlayerHealth(player);
+  clearRoomAttacks();
 
   if (dungeonNumber >= 3) {
     finishedThreeDungeons = true;
@@ -269,12 +295,52 @@ function checkDoors() {
     } else {
       goToRoom("right");
     }
+    clearRoomAttacks();
+  }
+}
+
+function clearRoomAttacks() {
+  clearSpells();
+  weaponAttacking = false;
+  weaponFrame = 0;
+  weaponFrameCount = 0;
+}
+
+//Check if each enemy is being hit by each spell.
+function checkSpellsEnemyContact() {
+  for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
+    let enemy = currentRoom.enemies[i];
+    for (let i = 0; i < currentSpells.length; i++) {
+      let spell = currentSpells[i];
+      let overlapping = isEnemyOverlappingSpell(spell, enemy);
+      if (overlapping && millis() > enemy.spellImmunityTimer)  {
+        damageEnemy(enemy, playerRow, playerCol, millis(), progression.effectiveDamage(1));
+        enemy.spellImmunityTimer = millis() + 600;
+      }
+    }
+  }
+}
+
+//Check if each enemy is being hit by the weapon.
+function checkWeaponEnemyContact() {
+  for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
+    let enemy = currentRoom.enemies[i];
+    let overlapping = isEnemyOverlappingWeapon(enemy, playerCol, playerRow);
+    if (overlapping && !enemy.weaponOverlapping) {
+      damageEnemy(enemy, playerRow, playerCol, millis(),
+        progression.effectiveDamage(WEAPON_BASE_DAMAGE.sword, "sword"));
+    }
+    enemy.weaponOverlapping = overlapping;
   }
 }
 
 function checkEnemyPlayerContact() {
   for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
     let enemy = currentRoom.enemies[i];
+    if (enemy.health <= 0) {
+      currentRoom.enemies.splice(i, 1);
+      continue;
+    }
     let overlapping = isPlayerOverlappingEnemy(
       enemy, playerRow, playerCol, PLAYER_SIZE);
 
@@ -291,6 +357,7 @@ function checkEnemyPlayerContact() {
       if (isPlayerDead(player)) {
         progression.onDeath();
         beginGameOver(dungeonNumber);
+        clearRoomAttacks();
         return;
       }
     }
@@ -327,6 +394,11 @@ function goToRoom(directionName) {
   }
 }
 
+function checkAttackInput() {
+  if (keyIsDown(69)) weaponInputPressed = true;
+  else weaponInputPressed = false;
+}
+
 function mouseClicked() {
   if (developerMenu) {
     clickInterface(developerMenu.frame);
@@ -344,6 +416,11 @@ function mouseClicked() {
       cancelTownPortal();
     }
     return;
+  }
+
+  if (screen === "game" && millis() > spellWaitUntil) {
+    createSpell();
+    spellWaitUntil = millis() + 600
   }
 
   if (screen === "playAgain") {
@@ -414,7 +491,7 @@ function keyPressed(event) {
     return false;
   }
 
-  // No E interaction and no T path overlay in normal gameplay.
+  // Town interactions activate on entry. E is reserved for dungeon weapon attacks.
   // Optional quick test: ?testFlow=1 and N advances to the next area.
   let testMode = new URLSearchParams(
     window.location.search).has("testFlow");
