@@ -141,6 +141,7 @@ function loadTownSprites() {
 function resetTownPlayer() {
   portalConfirmationOpen = false;
   portalNeedsExit = false;
+  shopNeedsExit = null;
   let spawns = getTownObjects(townMap, "Spawn");
   if (spawns.length > 0) {
     townPlayer.x = spawns[0].x;
@@ -169,7 +170,8 @@ function moveTownPlayer() {
   }
 
   let length = Math.hypot(dx, dy);
-  let amount = TOWN_SPEED * Math.min(deltaTime, 50) / 1000;
+  let amount = TOWN_SPEED * progression.playerMultiplier("speed") *
+    Math.min(deltaTime, 50) / 1000;
   dx = dx / length * amount;
   dy = dy / length * amount;
 
@@ -228,7 +230,8 @@ function drawTownMage() {
   let frameHeight = img.height / 3;
   let playerHeight = frameHeight * MAGE_SCALE;
 
-  drawPlayer(townPlayer.x, townPlayer.y - playerHeight / 2, playerMage);
+  drawPlayer(townPlayer.x, townPlayer.y - playerHeight / 2, playerMage,
+    Boolean(shop || developerMenu));
 }
 
 function drawTown() {
@@ -236,9 +239,10 @@ function drawTown() {
     return;
   }
 
-  if (!portalConfirmationOpen) {
+  if (!portalConfirmationOpen && !shop && !developerMenu) {
     moveTownPlayer();
-    checkTownPortalEntry();
+    checkTownShopEntry();
+    if (!shop) checkTownPortalEntry();
   }
 
   let mapWidth = townGroundImage.width;
@@ -281,5 +285,7 @@ function drawTown() {
 
   if (portalConfirmationOpen) {
     drawPortalConfirmation();
+  } else if (shop) {
+    drawShop();
   }
 }

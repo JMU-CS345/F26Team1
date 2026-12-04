@@ -14,9 +14,20 @@ let playerCol = 0;
 let playerMage = DEFAULT_MAGE_TYPE;
 let PLAYER_SIZE = 0.6;
 let PLAYER_SPEED = 0.09;
+let weaponInputPressed = false;
+let weaponWaitUntil = 0;
+let weaponAttacking = false;
+let weaponCanAttack = true;
+let spellWaitUntil = 0;
+let hitboxesVisible = false;
+
+// Progression survives replacement of the live mage after death.
+const progression = new Progression();
+let player = makePlayer();
 
 // Town progression is separate from the map artwork.
 let currentTown = 1;
+let retryDungeon = null;
 let finishedThreeDungeons = false;
 
 // The town portal opens a confirmation before changing dungeons.
@@ -34,7 +45,9 @@ function preload() {
   loadMageImages();
   loadEnemyImages();
   loadDecorImages();
+  loadHeartImages();
   preloadTown();
+  preloadShops();
 
   titleImage = loadImage("assets/title-image.png");
   backgroundImage = loadImage("assets/background-image.png");
@@ -62,17 +75,44 @@ function draw() {
     createMageSelectBackGround();
     createMageSelect();
   } else if (screen === "game") {
-    movePlayer();
-    checkDoors();
+    if (!developerMenu) {
+      movePlayer();
+      checkDoors();
 
-    // checkDoors() might have switched us into a town.
+      // checkDoors() might have switched us into a town.
+      if (screen === "game") {
+        updateSpells(currentRoom, millis(), hitEnemyWithSpell);
+        checkAttackInput();
+        if (!weaponCanAttack && millis() >= weaponWaitUntil) weaponCanAttack = true;
+        if (weaponCanAttack && weaponInputPressed) {
+          weaponCanAttack = false;
+          weaponAttacking = true;
+          const rate = progression.effectiveFireRate(STARTER_SWORD.baseFireRate, STARTER_SWORD.id);
+          weaponWaitUntil = millis() + 1000 / rate;
+          for (const enemy of currentRoom.enemies) enemy.weaponOverlapping = false;
+        }
+        if (weaponAttacking) checkWeaponEnemyContact();
+        drawEnemyMovement();
+        checkEnemyPlayerContact();
+      }
+    }
+
+    //Getting hit might have ended the run.
     if (screen === "game") {
-      drawEnemyMovement();
       drawRoom(currentRoom, dungeon.theme);
+      //If attacking is true draw the weapon's attack
+      if (weaponAttacking) {
+        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), Boolean(developerMenu));
+      }
+      drawSpells();
       drawRoomEnemies(currentRoom);
-      drawPlayer(tileToPixelX(playerCol),
-        tileToPixelY(playerRow), playerMage);
+      //The mage blinks while it is safe after a hit
+      if (!isPlayerSafe(player, millis()) || Math.floor(millis() / 100) % 2 === 0) {
+        drawPlayer(tileToPixelX(playerCol),
+          tileToPixelY(playerRow), playerMage, Boolean(developerMenu));
+      }
       drawDungeonLabel(dungeonNumber, dungeon.theme);
+      drawPlayerHealth(player);
     }
   } else if (screen === "town") {
     drawTown();
@@ -82,11 +122,20 @@ function draw() {
     drawCreditsScreen();
   } else if (screen === "playAgain") {
     drawPlayAgainScreen();
+  } else if (screen === "gameOver") {
+    drawGameOverScreen();
   }
+
+  if (developerMenu) drawDeveloperMenu();
+  if (screen === "game" || screen === "town") drawGoldHud();
 }
 
 // Generate a new random dungeon. The mage type stays the same.
 function startDungeon() {
+  clearRoomAttacks();
+  weaponWaitUntil = 0;
+  weaponCanAttack = true;
+  spellWaitUntil = 0;
   dungeon = generateDungeon();
   currentRoom = dungeon.rooms[dungeon.startRow][dungeon.startCol];
   playerRow = MIDDLE_ROW + 0.5;
@@ -100,13 +149,21 @@ function startDungeon() {
 
 // The gold-framed EXIT leads to a town, except after Dungeon 3.
 function finishDungeon() {
+  //Finishing a dungeon heals you all the way
+  restorePlayerHealth(player);
+  clearRoomAttacks();
+
   if (dungeonNumber >= 3) {
     finishedThreeDungeons = true;
     beginVictory();
     return;
   }
 
-  currentTown = getTownAfterDungeon(dungeonNumber);
+  enterTown(getTownAfterDungeon(dungeonNumber));
+}
+
+function enterTown(townNumber) {
+  currentTown = townNumber;
   selectTownMap(currentTown);
   resetTownPlayer();
   screen = "town";
@@ -115,12 +172,12 @@ function finishDungeon() {
 // Walking into the town portal asks for confirmation first.
 // skipDistanceCheck is only used by the ?testFlow=1 shortcut.
 function useTownPortal(skipDistanceCheck) {
-  if (screen !== "town" || portalConfirmationOpen) {
+  if (screen !== "town" || portalConfirmationOpen || shop || developerMenu) {
     return;
   }
 
   let nextDungeon = getNextDungeonFromTown(currentTown,
-    finishedThreeDungeons);
+    finishedThreeDungeons, retryDungeon);
   if (nextDungeon === null) {
     return;
   }
@@ -137,7 +194,7 @@ function useTownPortal(skipDistanceCheck) {
 
 // Check the portal after the player moves, not when E is pressed.
 function checkTownPortalEntry() {
-  if (screen !== "town" || portalConfirmationOpen) {
+  if (screen !== "town" || portalConfirmationOpen || shop || developerMenu) {
     return;
   }
 
@@ -159,7 +216,7 @@ function confirmTownPortal() {
   }
 
   let nextDungeon = getNextDungeonFromTown(currentTown,
-    finishedThreeDungeons);
+    finishedThreeDungeons, retryDungeon);
   portalConfirmationOpen = false;
   portalNeedsExit = false;
 
@@ -168,6 +225,7 @@ function confirmTownPortal() {
   }
 
   dungeonNumber = nextDungeon;
+  retryDungeon = null;
   startDungeon();
   screen = "game";
 }
@@ -179,8 +237,20 @@ function cancelTownPortal() {
 
 // Both Yes buttons after the credits restart in Dungeon 1.
 function restartMageQuest() {
+  progression.reset();
+  beginDungeonOne();
+}
+
+function beginDungeonOne() {
+  progression.buySpell(STARTER_SPELLS[playerMage]);
+  progression.buyWeapon(STARTER_SWORD);
+  player = makePlayer();
+  applyHealthUpgrade(player, progression);
+  shop = null;
+  shopNeedsExit = null;
   dungeonNumber = 1;
   currentTown = 1;
+  retryDungeon = null;
   finishedThreeDungeons = false;
   portalConfirmationOpen = false;
   portalNeedsExit = false;
@@ -188,15 +258,23 @@ function restartMageQuest() {
   screen = "game";
 }
 
+function respawnInTown() {
+  retryDungeon = dungeonNumber;
+  restorePlayerHealth(player);
+  player.hurtUntil = 0;
+  enterTown(getTownAfterDeath(retryDungeon));
+}
+
 // Move in dungeon tile coordinates. Wall collision is unchanged.
 function movePlayer() {
   let newRow = playerRow;
   let newCol = playerCol;
+  const speed = PLAYER_SPEED * progression.playerMultiplier("speed");
 
-  if (keyIsDown(87) || keyIsDown(UP_ARROW)) newRow -= PLAYER_SPEED;
-  if (keyIsDown(83) || keyIsDown(DOWN_ARROW)) newRow += PLAYER_SPEED;
-  if (keyIsDown(65) || keyIsDown(LEFT_ARROW)) newCol -= PLAYER_SPEED;
-  if (keyIsDown(68) || keyIsDown(RIGHT_ARROW)) newCol += PLAYER_SPEED;
+  if (keyIsDown(87) || keyIsDown(UP_ARROW)) newRow -= speed;
+  if (keyIsDown(83) || keyIsDown(DOWN_ARROW)) newRow += speed;
+  if (keyIsDown(65) || keyIsDown(LEFT_ARROW)) newCol -= speed;
+  if (keyIsDown(68) || keyIsDown(RIGHT_ARROW)) newCol += speed;
 
   if (canStandAt(newRow, playerCol)) playerRow = newRow;
   if (canStandAt(playerRow, newCol)) playerCol = newCol;
@@ -233,6 +311,57 @@ function checkDoors() {
     } else {
       goToRoom("right");
     }
+    clearRoomAttacks();
+  }
+}
+
+function clearRoomAttacks() {
+  clearSpells();
+  weaponAttacking = false;
+  weaponFrame = 0;
+  weaponFrameCount = 0;
+}
+
+function hitEnemyWithSpell(enemy, spell, now) {
+  damageEnemy(enemy, spell.row, spell.col, now, spell.baseDamage);
+}
+
+//Check if each enemy is being hit by the weapon.
+function checkWeaponEnemyContact() {
+  for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
+    let enemy = currentRoom.enemies[i];
+    if (enemy.health > 0 && !enemy.weaponOverlapping &&
+        isEnemyOverlappingWeapon(enemy, playerCol, playerRow)) {
+      enemy.weaponOverlapping = true;
+      damageEnemy(enemy, playerRow, playerCol, millis(),
+        progression.effectiveDamage(STARTER_SWORD.baseDamage, STARTER_SWORD.id));
+    }
+  }
+}
+
+function checkEnemyPlayerContact() {
+  for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
+    let enemy = currentRoom.enemies[i];
+    if (enemy.health <= 0) {
+      currentRoom.enemies.splice(i, 1);
+      continue;
+    }
+    let overlapping = isPlayerOverlappingEnemy(
+      enemy, playerRow, playerCol, PLAYER_SIZE);
+
+    //Touching an enemy takes hearts, but only once per cooldown
+    if (overlapping) {
+      const damage = getEnemyDamage(enemy.type) / progression.playerMultiplier("defense");
+      hurtPlayer(player, damage, millis());
+      if (isPlayerDead(player)) {
+        progression.onDeath();
+        beginGameOver(dungeonNumber);
+        clearRoomAttacks();
+        return;
+      }
+    }
+
+
   }
 }
 
@@ -262,7 +391,20 @@ function goToRoom(directionName) {
   }
 }
 
+function checkAttackInput() {
+  if (keyIsDown(69)) weaponInputPressed = true;
+  else weaponInputPressed = false;
+}
+
 function mouseClicked() {
+  if (developerMenu) {
+    clickInterface(developerMenu.frame);
+    return;
+  }
+  if (shop) {
+    clickInterface(shopFrame);
+    return;
+  }
   if (screen === "town" && portalConfirmationOpen) {
     let choice = getPortalDialogChoice(mouseX, mouseY);
     if (choice === "yes") {
@@ -273,9 +415,21 @@ function mouseClicked() {
     return;
   }
 
+  if (screen === "game" && millis() > spellWaitUntil) {
+    createSpell();
+    spellWaitUntil = millis() + 600
+  }
+
   if (screen === "playAgain") {
     if (clickedPlayAgainButton(mouseX, mouseY)) {
       restartMageQuest();
+    }
+    return;
+  }
+
+  if (screen === "gameOver") {
+    if (clickedGameOverButton(mouseX, mouseY)) {
+      respawnInTown();
     }
     return;
   }
@@ -295,16 +449,18 @@ function mouseClicked() {
 
 function mageSelectButtonPressed(mage) {
   playerMage = mage;
-  dungeonNumber = 1;
-  currentTown = 1;
-  finishedThreeDungeons = false;
-  portalConfirmationOpen = false;
-  portalNeedsExit = false;
-  startDungeon();
-  screen = "game"; // The player ALWAYS starts in Dungeon 1.
+  beginDungeonOne();
 }
 
-function keyPressed() {
+function keyPressed(event) {
+  if (developerMenu) {
+    if (keyCode === ESCAPE) closeDeveloperMenu();
+    return false;
+  }
+  if (shop) {
+    if (keyCode === ESCAPE) closeShop();
+    return false;
+  }
   // The modal pauses the town. Enter accepts, Escape cancels.
   if (screen === "town" && portalConfirmationOpen) {
     if (keyCode === ENTER) {
@@ -315,7 +471,24 @@ function keyPressed() {
     return false;
   }
 
-  // No E interaction and no T path overlay in normal gameplay.
+  if (DEVELOPER_MODE && (screen === "game" || screen === "town") &&
+      (key === "g" || key === "G") && !event?.repeat) {
+    openDeveloperMenu();
+    return false;
+  }
+
+  if (key === "h" || key === "H") {
+    hitboxesVisible = !hitboxesVisible;
+    return false;
+  }
+
+  // Enter also returns the defeated mage to their respawn village.
+  if (screen === "gameOver" && keyCode === ENTER) {
+    respawnInTown();
+    return false;
+  }
+
+  // Town interactions activate on entry. E is reserved for dungeon weapon attacks.
   // Optional quick test: ?testFlow=1 and N advances to the next area.
   let testMode = new URLSearchParams(
     window.location.search).has("testFlow");
@@ -329,6 +502,10 @@ function keyPressed() {
   }
 }
 
+function mouseWheel(event) {
+  if (shop) return scrollShop(event);
+}
+
 function windowResized() {
   resizeCanvas(windowWidth, windowHeight);
 }
@@ -339,6 +516,14 @@ function drawEnemyMovement() {
 
   for (let i = 0; i < currentRoom.enemies.length; i++) {
     let enemy = currentRoom.enemies[i];
+
+    if (enemy.knockbackUntil > millis()) {
+      moveEnemy(enemy,
+        enemy.row + enemy.knockbackRow * 0.05,
+        enemy.col + enemy.knockbackCol * 0.05);
+      continue;
+    }
+
     let rowDifference = playerRow - enemy.row;
     let colDifference = playerCol - enemy.col;
 
@@ -355,16 +540,20 @@ function drawEnemyMovement() {
     let nextRow = enemy.row + (rowDifference / distance) * speed;
     let nextCol = enemy.col + (colDifference / distance) * speed;
 
-    if (canStandAt(nextRow, nextCol)) {
+    moveEnemy(enemy, nextRow, nextCol);
+  }
+}
+
+function moveEnemy(enemy, nextRow, nextCol) {
+  if (canStandAt(nextRow, nextCol)) {
+    enemy.row = nextRow;
+    enemy.col = nextCol;
+  } else {
+    if (canStandAt(nextRow, enemy.col)) {
       enemy.row = nextRow;
+    }
+    if (canStandAt(enemy.row, nextCol)) {
       enemy.col = nextCol;
-    } else {
-      if (canStandAt(nextRow, enemy.col)) {
-        enemy.row = nextRow;
-      }
-      if (canStandAt(enemy.row, nextCol)) {
-        enemy.col = nextCol;
-      }
     }
   }
 }

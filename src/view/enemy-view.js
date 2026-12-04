@@ -12,16 +12,47 @@ function loadEnemyImages() {
 function drawRoomEnemies(room) {
   for (let i = 0; i < room.enemies.length; i++) {
     let enemy = room.enemies[i];
-    drawEnemy(tileToPixelX(enemy.col), tileToPixelY(enemy.row), enemy.type);
+    drawEnemy(tileToPixelX(enemy.col), tileToPixelY(enemy.row), enemy);
   }
 }
 
-function drawEnemy(x, y, enemyType) {
-  let img = enemyImages[enemyType];
+function drawEnemy(x, y, enemy) {
+  let img = enemyImages[enemy.type];
   let size = getTileSize() * ENEMY_SCALE;
+  let hitbox = ENEMY_HITBOXES[enemy.type];
+  let isBlinkingRed = enemy.redFlashUntil > millis() &&
+    Math.floor(millis() / 100) % 2 === 0;
 
   push();
   imageMode(CENTER);
+  if (isBlinkingRed) {
+    tint(255, 0, 0);
+  }
   image(img, x, y, size, size);
+  noTint();
+  if (hitboxesVisible) {
+    noFill();
+    stroke(255, 0, 0);
+    strokeWeight(2);
+    rectMode(CENTER);
+    rect(x + hitbox.colOffset * getTileSize(),
+      y + hitbox.rowOffset * getTileSize(),
+      size * hitbox.size, size * hitbox.size);
+  }
+
+  if (enemy.health > 0) {
+    let barWidth = size * 0.8;
+    let barHeight = Math.max(4, size * 0.08);
+    let barY = y - size * 0.62;
+    let healthWidth = barWidth * Math.min(1, enemy.health / enemy.maxHealth);
+
+    rectMode(CENTER);
+    noStroke();
+    fill(30);
+    rect(x, barY, barWidth, barHeight);
+    fill(220, 45, 45);
+    rect(x - barWidth / 2 + healthWidth / 2,
+      barY, healthWidth, barHeight);
+  }
   pop();
 }
