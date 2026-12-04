@@ -19,7 +19,7 @@ let weaponWaitUntil = 0;
 let weaponAttacking = false;
 let weaponCanAttack = true;
 let spellWaitUntil = 0;
-let hitboxesVisible = true;
+let hitboxesVisible = false;
 
 //The mage's hearts. Made fresh every run.
 let player = makePlayer();
