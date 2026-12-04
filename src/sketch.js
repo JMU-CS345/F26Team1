@@ -77,6 +77,7 @@ function draw() {
     // checkDoors() might have switched us into a town.
     if (screen === "game") {
       checkAttackInput();
+      // If weapon is not on cooldown it can attack.
       if (!weaponCanAttack && millis() > weaponWaitUntil) weaponCanAttack = true;
       //Check if the weapon can be used and is pressed, then set a timer for weapon cooldown.
       if (weaponCanAttack && weaponInputPressed) {
@@ -84,6 +85,8 @@ function draw() {
         weaponAttacking = true;
         weaponWaitUntil = millis() + 5000;
       }
+      // if the weapon is attacking check if an enemy is contacting it.
+      if (weaponAttacking) checkWeaponEnemyContact();
       drawEnemyMovement();
       checkEnemyPlayerContact();
     }
@@ -91,11 +94,11 @@ function draw() {
     //Getting hit might have ended the run.
     if (screen === "game") {
       drawRoom(currentRoom, dungeon.theme);
-      drawRoomEnemies(currentRoom);
       //If attacking is true draw the weapon's attack
       if (weaponAttacking) {
         drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow));
       }
+      drawRoomEnemies(currentRoom);
       //The mage blinks while it is safe after a hit
       if (!isPlayerSafe(player, millis()) || Math.floor(millis() / 100) % 2 === 0) {
         drawPlayer(tileToPixelX(playerCol),
@@ -269,6 +272,15 @@ function checkDoors() {
     } else {
       goToRoom("right");
     }
+  }
+}
+
+//Check if each enemy is being hit by the weapon.
+function checkWeaponEnemyContact() {
+  for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
+    let enemy = currentRoom.enemies[i];
+    let overlapping = isEnemyOverlappingWeapon(enemy, playerCol, playerRow);
+    if (overlapping) damageEnemy(enemy, playerRow, playerCol, millis());
   }
 }
 
