@@ -9,9 +9,6 @@ let WEAPON_BASE_DAMAGE = { sword: 2 };
 // Get all important hitbox information, then find the relevant weapon type and check if an enemy was hit.
 function isEnemyOverlappingWeapon(enemy, playerCol, playerRow) {
     let hitbox = ENEMY_HITBOXES[enemy.type];
-    //let enemyHitboxTileSize =  hitbox.size / 2;
-    //let hitboxRow = enemy.row + hitbox.rowOffset;
-    //let hitboxCol = enemy.col + hitbox.colOffset;
     let enemyX = tileToPixelX(enemy.col)
     let enemyY = tileToPixelY(enemy.row)
     let enemyHitboxSize = hitbox.size / 2;

@@ -18,6 +18,7 @@ let weaponInputPressed = false;
 let weaponWaitUntil = 0;
 let weaponAttacking = false;
 let weaponCanAttack = true;
+let spellWaitUntil = 0;
 let hitboxesVisible = true;
 
 //The mage's hearts. Made fresh every run.
@@ -76,6 +77,7 @@ function draw() {
 
     // checkDoors() might have switched us into a town.
     if (screen === "game") {
+      checkSpellsEnemyContact();
       checkAttackInput();
       // If weapon is not on cooldown it can attack.
       if (!weaponCanAttack && millis() > weaponWaitUntil) weaponCanAttack = true;
@@ -98,12 +100,14 @@ function draw() {
       if (weaponAttacking) {
         drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow));
       }
+      drawSpells();
       drawRoomEnemies(currentRoom);
       //The mage blinks while it is safe after a hit
       if (!isPlayerSafe(player, millis()) || Math.floor(millis() / 100) % 2 === 0) {
         drawPlayer(tileToPixelX(playerCol),
           tileToPixelY(playerRow), playerMage);
       }
+      moveSpells();
       drawDungeonLabel(dungeonNumber, dungeon.theme);
       drawPlayerHealth(player);
     }
@@ -137,6 +141,7 @@ function startDungeon() {
 function finishDungeon() {
   //Finishing a dungeon heals you all the way
   restorePlayerHealth(player);
+  clearSpells();
 
   if (dungeonNumber >= 3) {
     finishedThreeDungeons = true;
@@ -272,6 +277,22 @@ function checkDoors() {
     } else {
       goToRoom("right");
     }
+    clearSpells();
+  }
+}
+
+//Check if each enemy is being hit by each spell.
+function checkSpellsEnemyContact() {
+  for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
+    let enemy = currentRoom.enemies[i];
+    for (let i = 0; i < currentSpells.length; i++) {
+      let spell = currentSpells[i];
+      let overlapping = isEnemyOverlappingSpell(spell, enemy);
+      if (overlapping && millis() > enemy.spellImmunityTimer)  {
+        damageEnemy(enemy, playerRow, playerCol, millis());
+        enemy.spellImmunityTimer = millis() + 600;
+      }
+    }
   }
 }
 
@@ -280,7 +301,8 @@ function checkWeaponEnemyContact() {
   for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
     let enemy = currentRoom.enemies[i];
     let overlapping = isEnemyOverlappingWeapon(enemy, playerCol, playerRow);
-    if (overlapping) damageEnemy(enemy, playerRow, playerCol, millis());
+    if (overlapping && !enemy.weaponOverlapping) damageEnemy(enemy, playerRow, playerCol, millis());
+    enemy.weaponOverlapping = overlapping;
   }
 }
 
@@ -300,6 +322,7 @@ function checkEnemyPlayerContact() {
       hurtPlayer(player, getEnemyDamage(enemy.type), millis());
       if (isPlayerDead(player)) {
         beginGameOver(dungeonNumber);
+        clearSpells();
         return;
       }
     }
@@ -350,6 +373,11 @@ function mouseClicked() {
       cancelTownPortal();
     }
     return;
+  }
+
+  if (screen === "game" && millis() > spellWaitUntil) {
+    createSpell();
+    spellWaitUntil = millis() + 600
   }
 
   if (screen === "playAgain") {
