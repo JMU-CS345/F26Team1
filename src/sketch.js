@@ -14,7 +14,12 @@ let playerCol = 0;
 let playerMage = DEFAULT_MAGE_TYPE;
 let PLAYER_SIZE = 0.6;
 let PLAYER_SPEED = 0.09;
-let hitboxesVisible = false;
+let weaponInputPressed = false;
+let weaponWaitUntil = 0;
+let weaponAttacking = false;
+let weaponCanAttack = true;
+let spellWaitUntil = 0;
+let hitboxesVisible = true;
 
 //The mage's hearts. Made fresh every run.
 let player = makePlayer();
@@ -72,6 +77,18 @@ function draw() {
 
     // checkDoors() might have switched us into a town.
     if (screen === "game") {
+      checkSpellsEnemyContact();
+      checkAttackInput();
+      // If weapon is not on cooldown it can attack.
+      if (!weaponCanAttack && millis() > weaponWaitUntil) weaponCanAttack = true;
+      //Check if the weapon can be used and is pressed, then set a timer for weapon cooldown.
+      if (weaponCanAttack && weaponInputPressed) {
+        weaponCanAttack = false;
+        weaponAttacking = true;
+        weaponWaitUntil = millis() + 5000;
+      }
+      // if the weapon is attacking check if an enemy is contacting it.
+      if (weaponAttacking) checkWeaponEnemyContact();
       drawEnemyMovement();
       checkEnemyPlayerContact();
     }
@@ -79,12 +96,18 @@ function draw() {
     //Getting hit might have ended the run.
     if (screen === "game") {
       drawRoom(currentRoom, dungeon.theme);
+      //If attacking is true draw the weapon's attack
+      if (weaponAttacking) {
+        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow));
+      }
+      drawSpells();
       drawRoomEnemies(currentRoom);
       //The mage blinks while it is safe after a hit
       if (!isPlayerSafe(player, millis()) || Math.floor(millis() / 100) % 2 === 0) {
         drawPlayer(tileToPixelX(playerCol),
           tileToPixelY(playerRow), playerMage);
       }
+      moveSpells();
       drawDungeonLabel(dungeonNumber, dungeon.theme);
       drawPlayerHealth(player);
     }
@@ -118,6 +141,7 @@ function startDungeon() {
 function finishDungeon() {
   //Finishing a dungeon heals you all the way
   restorePlayerHealth(player);
+  clearSpells();
 
   if (dungeonNumber >= 3) {
     finishedThreeDungeons = true;
@@ -253,6 +277,32 @@ function checkDoors() {
     } else {
       goToRoom("right");
     }
+    clearSpells();
+  }
+}
+
+//Check if each enemy is being hit by each spell.
+function checkSpellsEnemyContact() {
+  for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
+    let enemy = currentRoom.enemies[i];
+    for (let i = 0; i < currentSpells.length; i++) {
+      let spell = currentSpells[i];
+      let overlapping = isEnemyOverlappingSpell(spell, enemy);
+      if (overlapping && millis() > enemy.spellImmunityTimer)  {
+        damageEnemy(enemy, playerRow, playerCol, millis());
+        enemy.spellImmunityTimer = millis() + 600;
+      }
+    }
+  }
+}
+
+//Check if each enemy is being hit by the weapon.
+function checkWeaponEnemyContact() {
+  for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
+    let enemy = currentRoom.enemies[i];
+    let overlapping = isEnemyOverlappingWeapon(enemy, playerCol, playerRow);
+    if (overlapping && !enemy.weaponOverlapping) damageEnemy(enemy, playerRow, playerCol, millis());
+    enemy.weaponOverlapping = overlapping;
   }
 }
 
@@ -272,6 +322,7 @@ function checkEnemyPlayerContact() {
       hurtPlayer(player, getEnemyDamage(enemy.type), millis());
       if (isPlayerDead(player)) {
         beginGameOver(dungeonNumber);
+        clearSpells();
         return;
       }
     }
@@ -308,6 +359,11 @@ function goToRoom(directionName) {
   }
 }
 
+function checkAttackInput() {
+  if (keyIsDown(69)) weaponInputPressed = true;
+  else weaponInputPressed = false;
+}
+
 function mouseClicked() {
   if (screen === "town" && portalConfirmationOpen) {
     let choice = getPortalDialogChoice(mouseX, mouseY);
@@ -317,6 +373,11 @@ function mouseClicked() {
       cancelTownPortal();
     }
     return;
+  }
+
+  if (screen === "game" && millis() > spellWaitUntil) {
+    createSpell();
+    spellWaitUntil = millis() + 600
   }
 
   if (screen === "playAgain") {
