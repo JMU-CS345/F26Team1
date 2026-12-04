@@ -12,7 +12,7 @@ const SHOP_LAYOUTS = {
   blacksmithShop: { art: "blacksmith-shop/blacksmith", details: [414, 108, 168, 75],
     actions: [414, 207, 168, 94], list: [36, 88, 352, 214], controls: [467, 86] },
   sellShop: { art: "sell-shop/sell", details: [415, 82, 174, 87],
-    actions: [415, 187, 174, 46], list: [36, 60, 356, 173], controls: [474, 59] }
+    actions: [415, 187, 174, 46], list: [36, 60, 356, 173], controls: [451, 62] }
 };
 
 const TOWN_SHOPS = new Set(["upgradeShop", "spellShop", "blacksmithShop", "sellShop"]);
@@ -163,8 +163,8 @@ function drawGoldHud() {
   textAlign(LEFT, TOP);
   textFont("Georgia");
   textStyle(BOLD);
-  shopImageFit(shopImages.get("gold-coin"), 11, height - 47, 42, 44);
-  shopText(balance, 49, height - 36, 18, "#f5cb73");
+  shopImageFit(shopImages.get("gold-coin"), 9, height - 53, 54, 50);
+  shopText(balance, 57, height - 42, 24, "#f5cb73");
   pop();
 }
 
@@ -248,6 +248,7 @@ function drawShop() {
   // Keep large balances inside the available panel width.
   const balance = progression.getGold();
   const balanceLength = goldNumberFormat.format(balance).length;
+  if (type === "sellShop") shopText("Gold", layout.details[0], goldY + 1);
   shopGold(balance, goldX, goldY + 1, Math.min(11, 136 / balanceLength));
 
   const list = [...layout.list];

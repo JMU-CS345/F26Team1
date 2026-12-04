@@ -40,11 +40,11 @@ function drawEnemy(x, y, enemy) {
       size * hitbox.size, size * hitbox.size);
   }
 
-  if (enemy.health < enemy.maxHealth) {
+  if (enemy.health > 0) {
     let barWidth = size * 0.8;
     let barHeight = Math.max(4, size * 0.08);
     let barY = y - size * 0.62;
-    let healthWidth = barWidth * enemy.health / enemy.maxHealth;
+    let healthWidth = barWidth * Math.min(1, enemy.health / enemy.maxHealth);
 
     rectMode(CENTER);
     noStroke();

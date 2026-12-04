@@ -1,10 +1,3 @@
-// counter for how long weapon can deal damage for (how long the weapon is attacking).
-let weaponCount = 0;
-
-//Weapon types and stats
-let WEAPON_TYPES = ["sword"];
-let WEAPON_BASE_DAMAGE = { sword: 2 };
-
 //unfinished, needs to check weapon type. 
 // Get all important hitbox information, then find the relevant weapon type and check if an enemy was hit.
 function isEnemyOverlappingWeapon(enemy, playerCol, playerRow) {

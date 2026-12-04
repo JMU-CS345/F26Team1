@@ -1,5 +1,5 @@
 //Game over screen. Shows up when the mage runs out of hearts.
-//The run is over, so the only way out is back to the start screen.
+//The mage recovers in a village before retrying the dungeon.
 //Uses the button helpers from endScreens.js so it matches the other screens.
 
 let gameOverStartedAt = 0;
@@ -39,11 +39,12 @@ function drawGameOverScreen() {
   drawEndingDiamond(width / 2, height * 0.47, 15);
   fill(223, 213, 224, alpha);
   textStyle(NORMAL);
-  textSize(min(24, width * 0.04));
-  text("Your run ended in Dungeon " + gameOverDungeon + ".", width / 2, height * 0.54);
+  textSize(min(24, width * 0.028));
+  text("Shop for upgrades, weapons, and spells. Then try again.",
+    width / 2, height * 0.54);
   pop();
 
   if (elapsed > 600) {
-    drawFantasyButton("Back to Start", getGameOverButton());
+    drawFantasyButton("Return to Village", getGameOverButton());
   }
 }

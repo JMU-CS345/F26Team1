@@ -54,11 +54,11 @@ function drawUpgradeShop({ portrait, details, list }) {
   });
 }
 
-function drawCatalogRow(entry, left, top, w, label, action, enabled = true) {
+function drawCatalogRow(entry, left, top, w, label, action, enabled = true, iconSize = 30) {
   if (entry.icon) {
-    shopImageFit(shopImages.get(entry.icon), left, top + 5, 30, 30);
-    left += 36;
-    w -= 36;
+    shopImageFit(shopImages.get(entry.icon), left, top + (40 - iconSize) / 2, iconSize, iconSize);
+    left += iconSize + 6;
+    w -= iconSize + 6;
   }
   shopText(entry.name, left, top + 4, 12, "#f5e6d0", w - 120, 16);
   shopText(entry.description, left, top + 19, 9, "#c9bccc", w - 120, 23);
@@ -70,23 +70,32 @@ function drawSpellShop({ portrait, details, list }) {
   shopImageFit(shopImages.get("spell-shop/spell-merchant"), ...portrait);
   const [x, y, w, h] = details;
   shopText("Spell Merchant", x, y, 11);
-  shopText("Come back soon, young mage.", x, y + 14, 10, "#c9bccc", w, h - 14);
+  shopText("Your starting spell is ready to cast.", x, y + 14, 10, "#c9bccc", w, h - 14);
 
-  shopRows(list, SHOP_CATALOGS[currentTown].spells, 44, (spell, left, top, rowWidth) => {
+  const spells = SHOP_CATALOGS[currentTown].spells.filter(spell =>
+    !spell.mage || spell.mage === playerMage);
+  shopRows(list, spells, 44, (spell, left, top, rowWidth) => {
     const owned = progression.ownsSpell(spell.id);
     const canBuy = !owned || spell.repeatable === true;
     const label = owned ? (canBuy ? "Buy again" : "Owned") : "Buy";
-    drawCatalogRow(spell, left, top, rowWidth, label, () => progression.buySpell(spell),
-      canBuy && progression.canAfford(spell.price));
+    const entry = { ...spell, price: canBuy ? spell.price : undefined };
+    if (spell.baseDamage !== undefined) {
+      const damage = shopNumber(spell.baseDamage);
+      entry.description = `Damage ${damage} · ${owned ? "Click to cast" : spell.description}`;
+    }
+    drawCatalogRow(entry, left, top, rowWidth, label, () => progression.buySpell(spell),
+      canBuy && progression.canAfford(spell.price), 40);
   }, "No spells available.");
 }
 
 function drawBlacksmithShop({ details, actions, list }) {
   const catalog = new Map(SHOP_CATALOGS[currentTown].weapons.map(item => [item.id, item]));
   for (const weapon of progression.ownedWeapons()) catalog.set(weapon.id, weapon);
-  const weapon = catalog.get(shop.selected);
+  const weapon = catalog.get(shop.selected ?? STARTER_SWORD.id);
   shopRows(list, [...catalog.values()], 44, (entry, x, y, w) => {
-    drawCatalogRow(entry, x, y, w, progression.ownsWeapon(entry.id) ? "Owned" : "View",
+    const owned = progression.ownsWeapon(entry.id);
+    drawCatalogRow({ ...entry, price: owned ? undefined : entry.price },
+      x, y, w, owned ? "Owned" : "View",
       () => { shop.selected = entry.id; });
   }, "No weapons available.");
   if (!weapon) return;
@@ -97,9 +106,11 @@ function drawBlacksmithShop({ details, actions, list }) {
   const rate = shopNumber(progression.effectiveFireRate(weapon.baseFireRate, weapon.id));
   shopText(weapon.name, x, y, 13, "#f5e6d0", w, 17);
   shopText(weapon.description, x, y + 18, 10, "#c9bccc", w, h - 49);
-  shopText(`Damage ${damage}   Fire rate ${rate}`, x, y + h - 28, 10);
-  shopGold(weapon.price, x, y + h - 13);
-  shopText(owned ? "Owned" : "Available", x + 82, y + h - 13, 10);
+  shopText(`Damage ${damage}   Hits/sec ${rate}`, x, y + h - 28, 10);
+  if (!owned) {
+    shopGold(weapon.price, x, y + h - 13);
+    shopText("Available", x + 82, y + h - 13, 10);
+  }
 
   const [ax, ay, aw] = actions;
   if (!owned) {
@@ -117,7 +128,10 @@ function drawBlacksmithShop({ details, actions, list }) {
       : n => progression.effectiveFireRate(weapon.baseFireRate, weapon.id, n);
     const next = price === undefined ? "" : ` → ${shopNumber(effective(level + 1))}`;
     shopText(`${upgrade.name}  ${level}/${WEAPON_UPGRADE_PRICES.length}`, ax, top, 10);
-    shopText(shopNumber(effective(level)) + next, ax, top + 17, 10);
+    const stat = shopNumber(effective(level)) + next;
+    textSize(10);
+    const statSize = Math.min(10, 54 * 10 / textWidth(stat));
+    shopText(stat, ax, top + 17, statSize);
     if (price === undefined) {
       drawMaxLevel(ax + aw - 8, top + 17);
     } else {

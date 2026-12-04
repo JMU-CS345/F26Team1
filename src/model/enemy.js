@@ -2,7 +2,7 @@
 let MIN_ROOM_SKELETONS = 1;
 let MAX_ROOM_SKELETONS = 3;
 let ENEMY_TYPES = ["skeleton", "slime", "zombie"];
-let ENEMY_HITS_TO_DEFEAT = { slime: 2, skeleton: 3, zombie: 4 };
+const COMMON_ENEMY_HEALTH = 100;
 let ENEMY_HITBOXES = {
   slime: { size: 0.5, rowOffset: 0.1, colOffset: 0 },
   skeleton: { size: 0.8, rowOffset: 0, colOffset: 0 },
@@ -67,16 +67,14 @@ function spawnEnemies(room, playerRow, playerCol) {
     let candidateIndex = Math.floor(Math.random() * candidates.length);
     let position = candidates.splice(candidateIndex, 1)[0];
     let type = ENEMY_TYPES[Math.floor(Math.random() * ENEMY_TYPES.length)];
-    let health = ENEMY_HITS_TO_DEFEAT[type];
+    let health = COMMON_ENEMY_HEALTH;
     enemies.push({
       row: position.row + 0.5,
       col: position.col + 0.5,
       type: type,
       health: health,
       maxHealth: health,
-      playerOverlapping: false,
       weaponOverlapping: false,
-      spellImmunityTimer: 0,
       redFlashUntil: 0,
       knockbackUntil: 0,
       knockbackRow: 0,

@@ -1,5 +1,3 @@
-let spellCount = 0;
-
 // loops through all the spells and draws them based on their position.
 function drawSpells() {
     for (let i = 0; i < currentSpells.length; i++) {
@@ -13,7 +11,7 @@ function drawSpells() {
         } else {
             fill(182, 28, 199);
         }
-        circle(spell.currentX, spell.currentY, spell.diameter);
+        circle(tileToPixelX(spell.col), tileToPixelY(spell.row), SPELL_RADIUS * 2 * getTileSize());
         pop();
     }
 }
