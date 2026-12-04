@@ -2,7 +2,7 @@ let weaponFrame = 0;
 let weaponFrameCount = 0;
 
 // draw the weapon attack animation from the player position in the direction of the 
-function drawAttack(x, y) {
+function drawAttack(x, y, paused = false) {
     let attackSize = getTileSize() * 2.5
     let angle = getMouseAngleRadians(x, y) - QUARTER_PI * 2.5; //get's the left side's angle (sorta) and builds the drawing from there.
     //all this is animation
@@ -84,6 +84,7 @@ function drawAttack(x, y) {
     }
 
 
+    if (paused) return;
     weaponFrameCount = weaponFrameCount + 1;
     if (weaponFrameCount % 4 === 3) weaponFrame++;
     // end loop after 5th frame

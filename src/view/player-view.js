@@ -15,7 +15,7 @@ function loadMageImages() {
 }
 
 //Draws the player's mage with its center at (x, y).
-function drawPlayer(x, y, mageType) {
+function drawPlayer(x, y, mageType, paused = false) {
   let file = getMageImageFile(mageType);
   let img = null;
 
@@ -26,20 +26,20 @@ function drawPlayer(x, y, mageType) {
     }
   }
 
-  charWidth = img.width / 4;
-  charHeight = img.height / 3;
+  const charWidth = img.width / 4;
+  const charHeight = img.height / 3;
 
   //frames per second
-  playerMovementFramerate = 4;
+  const playerMovementFramerate = 4;
   
   push();
   imageMode(CENTER);
 
   // checking if the player is moving, doing frame calculations, then animating the player.
-  if (checkPlayerMovingInDirection()) {
+  if (!paused && checkPlayerMovingInDirection()) {
     playerFrameCount = (playerFrameCount + 1) % (60 / playerMovementFramerate);
     if (playerFrameCount === 14) {
-      playerFrame = (playerFrame + 1) %4
+      playerFrame = (playerFrame + 1) % 4;
     }
     if (direction === "up") {
       image(img, x, y, charWidth * MAGE_SCALE, charHeight * MAGE_SCALE, charWidth * playerFrame, charHeight, charWidth, charHeight);
@@ -52,7 +52,7 @@ function drawPlayer(x, y, mageType) {
       image(img, -x , y, charWidth * MAGE_SCALE, charHeight * MAGE_SCALE, charWidth * playerFrame, 2 * charHeight, charWidth, charHeight);
     }
   } else {
-    count = 0;
+    playerFrameCount = 0;
     image(img, x, y, charWidth * MAGE_SCALE, charHeight * MAGE_SCALE, 0, 0, charWidth, charHeight);
   }
   pop();

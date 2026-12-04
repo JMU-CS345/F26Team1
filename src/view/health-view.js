@@ -20,11 +20,14 @@ function drawPlayerHealth(player) {
   push();
   imageMode(CORNER);
   for (let i = 0; i < player.maxHealth; i++) {
-    let img = heartImages.empty;
-    if (i < player.health) {
-      img = heartImages.full;
+    const left = x + i * (HEART_SIZE + HEART_GAP);
+    const fraction = Math.min(1, Math.max(0, player.health - i));
+    image(heartImages.empty, left, y, HEART_SIZE, HEART_SIZE);
+    if (fraction > 0) {
+      const full = heartImages.full;
+      image(full, left, y, HEART_SIZE * fraction, HEART_SIZE,
+        0, 0, full.width * fraction, full.height);
     }
-    image(img, x + i * (HEART_SIZE + HEART_GAP), y, HEART_SIZE, HEART_SIZE);
   }
   pop();
 }

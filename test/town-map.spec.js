@@ -68,3 +68,12 @@ describe("town walkable areas", function() {
     expect(canWalkInTown(map, 256, 30)).toBe(false);
   });
 });
+
+describe("Dungeon death routes", function () {
+  it("returns the mage to the right village and lets them retry the failed dungeon", function () {
+    for (const [dungeon, village] of [[1, 1], [2, 1], [3, 2]]) {
+      expect(getTownAfterDeath(dungeon)).toBe(village);
+      expect(getNextDungeonFromTown(village, false, dungeon)).toBe(dungeon);
+    }
+  });
+});

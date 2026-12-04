@@ -28,9 +28,9 @@ function getDistanceBetweenPoints(x1, y1, x2, y2) {
 }
 //get angle between points
 function getAngleBetweenPoints(x1, y1, x2, y2) {
-    let x = x1 - x2;
-    let y = y1 - y2;
-    let angle = atan(y / x);
+    let x = x2 - x1;
+    let y = y2 - y1;
+    let angle = atan2(y, x);
     return angle;
 }
 

@@ -8,8 +8,7 @@ describe("spawnEnemies", function () {
     expect(enemies.length).toBeLessThanOrEqual(3);
     for (let i = 0; i < enemies.length; i++) {
       expect(ENEMY_TYPES).toContain(enemies[i].type);
-      expect(enemies[i].health).toBe(
-        ENEMY_HITS_TO_DEFEAT[enemies[i].type]);
+      expect(enemies[i].health).toBe(100);
       expect(enemies[i].maxHealth).toBe(enemies[i].health);
     }
   });
