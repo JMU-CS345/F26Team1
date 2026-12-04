@@ -19,8 +19,9 @@ function isPlayerOverlappingEnemy(enemy, playerRow, playerCol, playerSize) {
     Math.abs(playerCol - hitboxCol) < overlapDistance;
 }
 
-function damageEnemy(enemy, playerRow, playerCol, now) {
-  enemy.health--;
+/** Damage an enemy and knock it away from the player. */
+function damageEnemy(enemy, playerRow, playerCol, now, amount = 1) {
+  enemy.health -= amount;
   enemy.redFlashUntil = now + 1000;
 
   let hitbox = ENEMY_HITBOXES[enemy.type];

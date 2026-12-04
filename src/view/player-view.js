@@ -15,7 +15,7 @@ function loadMageImages() {
 }
 
 //Draws the player's mage with its center at (x, y).
-function drawPlayer(x, y, mageType) {
+function drawPlayer(x, y, mageType, paused = false) {
   let file = getMageImageFile(mageType);
   let img = null;
 
@@ -36,7 +36,7 @@ function drawPlayer(x, y, mageType) {
   imageMode(CENTER);
 
   // checking if the player is moving, doing frame calculations, then animating the player.
-  if (checkPlayerMovingInDirection()) {
+  if (!paused && checkPlayerMovingInDirection()) {
     count = (count + 1) % (60 / playerMovementFramerate);
     if (count === 14) {
       frame = (frame + 1) %4

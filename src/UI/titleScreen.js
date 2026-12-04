@@ -226,12 +226,12 @@ function drawStartButton() {
 }
 
 // Checks if the mouse is over the Start button
-function mouseOverButton() {
-  let buttonWidth = width * 0.28;
-  let buttonHeight = height * 0.12;
+function mouseOverButton(x = mouseX, y = mouseY, canvasWidth = width, canvasHeight = height) {
+  let buttonWidth = canvasWidth * 0.28;
+  let buttonHeight = canvasHeight * 0.12;
 
-  return mouseX > width / 2 - buttonWidth / 2 &&
-         mouseX < width / 2 + buttonWidth / 2 &&
-         mouseY > height * 0.75 - buttonHeight / 2 &&
-         mouseY < height * 0.75 + buttonHeight / 2;
+  return x > canvasWidth / 2 - buttonWidth / 2 &&
+         x < canvasWidth / 2 + buttonWidth / 2 &&
+         y > canvasHeight * 0.75 - buttonHeight / 2 &&
+         y < canvasHeight * 0.75 + buttonHeight / 2;
 }

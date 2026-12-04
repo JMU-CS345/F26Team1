@@ -16,7 +16,8 @@ let PLAYER_SIZE = 0.6;
 let PLAYER_SPEED = 0.09;
 let hitboxesVisible = false;
 
-//The mage's hearts. Made fresh every run.
+// Progression survives replacement of the live mage after death.
+const progression = new Progression();
 let player = makePlayer();
 
 // Town progression is separate from the map artwork.
@@ -40,6 +41,7 @@ function preload() {
   loadDecorImages();
   loadHeartImages();
   preloadTown();
+  preloadShops();
 
   titleImage = loadImage("assets/title-image.png");
   backgroundImage = loadImage("assets/background-image.png");
@@ -67,13 +69,15 @@ function draw() {
     createMageSelectBackGround();
     createMageSelect();
   } else if (screen === "game") {
-    movePlayer();
-    checkDoors();
+    if (!developerMenu) {
+      movePlayer();
+      checkDoors();
 
-    // checkDoors() might have switched us into a town.
-    if (screen === "game") {
-      drawEnemyMovement();
-      checkEnemyPlayerContact();
+      // checkDoors() might have switched us into a town.
+      if (screen === "game") {
+        drawEnemyMovement();
+        checkEnemyPlayerContact();
+      }
     }
 
     //Getting hit might have ended the run.
@@ -83,7 +87,7 @@ function draw() {
       //The mage blinks while it is safe after a hit
       if (!isPlayerSafe(player, millis()) || Math.floor(millis() / 100) % 2 === 0) {
         drawPlayer(tileToPixelX(playerCol),
-          tileToPixelY(playerRow), playerMage);
+          tileToPixelY(playerRow), playerMage, Boolean(developerMenu));
       }
       drawDungeonLabel(dungeonNumber, dungeon.theme);
       drawPlayerHealth(player);
@@ -99,6 +103,9 @@ function draw() {
   } else if (screen === "gameOver") {
     drawGameOverScreen();
   }
+
+  if (developerMenu) drawDeveloperMenu();
+  if (screen === "game" || screen === "town") drawGoldHud();
 }
 
 // Generate a new random dungeon. The mage type stays the same.
@@ -134,7 +141,7 @@ function finishDungeon() {
 // Walking into the town portal asks for confirmation first.
 // skipDistanceCheck is only used by the ?testFlow=1 shortcut.
 function useTownPortal(skipDistanceCheck) {
-  if (screen !== "town" || portalConfirmationOpen) {
+  if (screen !== "town" || portalConfirmationOpen || shop || developerMenu) {
     return;
   }
 
@@ -156,7 +163,7 @@ function useTownPortal(skipDistanceCheck) {
 
 // Check the portal after the player moves, not when E is pressed.
 function checkTownPortalEntry() {
-  if (screen !== "town" || portalConfirmationOpen) {
+  if (screen !== "town" || portalConfirmationOpen || shop || developerMenu) {
     return;
   }
 
@@ -198,7 +205,15 @@ function cancelTownPortal() {
 
 // Both Yes buttons after the credits restart in Dungeon 1.
 function restartMageQuest() {
+  progression.reset();
+  beginDungeonOne();
+}
+
+function beginDungeonOne() {
   player = makePlayer();
+  applyHealthUpgrade(player, progression);
+  shop = null;
+  shopNeedsExit = null;
   dungeonNumber = 1;
   currentTown = 1;
   finishedThreeDungeons = false;
@@ -212,11 +227,12 @@ function restartMageQuest() {
 function movePlayer() {
   let newRow = playerRow;
   let newCol = playerCol;
+  const speed = PLAYER_SPEED * progression.playerMultiplier("speed");
 
-  if (keyIsDown(87) || keyIsDown(UP_ARROW)) newRow -= PLAYER_SPEED;
-  if (keyIsDown(83) || keyIsDown(DOWN_ARROW)) newRow += PLAYER_SPEED;
-  if (keyIsDown(65) || keyIsDown(LEFT_ARROW)) newCol -= PLAYER_SPEED;
-  if (keyIsDown(68) || keyIsDown(RIGHT_ARROW)) newCol += PLAYER_SPEED;
+  if (keyIsDown(87) || keyIsDown(UP_ARROW)) newRow -= speed;
+  if (keyIsDown(83) || keyIsDown(DOWN_ARROW)) newRow += speed;
+  if (keyIsDown(65) || keyIsDown(LEFT_ARROW)) newCol -= speed;
+  if (keyIsDown(68) || keyIsDown(RIGHT_ARROW)) newCol += speed;
 
   if (canStandAt(newRow, playerCol)) playerRow = newRow;
   if (canStandAt(playerRow, newCol)) playerCol = newCol;
@@ -263,14 +279,17 @@ function checkEnemyPlayerContact() {
       enemy, playerRow, playerCol, PLAYER_SIZE);
 
     if (overlapping && !enemy.playerOverlapping) {
-      damageEnemy(enemy, playerRow, playerCol, millis());
+      damageEnemy(enemy, playerRow, playerCol, millis(),
+        progression.effectiveDamage(1));
     }
     enemy.playerOverlapping = overlapping;
 
     //Touching an enemy takes hearts, but only once per cooldown
     if (overlapping) {
-      hurtPlayer(player, getEnemyDamage(enemy.type), millis());
+      const damage = getEnemyDamage(enemy.type) / progression.playerMultiplier("defense");
+      hurtPlayer(player, damage, millis());
       if (isPlayerDead(player)) {
+        progression.onDeath();
         beginGameOver(dungeonNumber);
         return;
       }
@@ -309,6 +328,14 @@ function goToRoom(directionName) {
 }
 
 function mouseClicked() {
+  if (developerMenu) {
+    clickInterface(developerMenu.frame);
+    return;
+  }
+  if (shop) {
+    clickInterface(shopFrame);
+    return;
+  }
   if (screen === "town" && portalConfirmationOpen) {
     let choice = getPortalDialogChoice(mouseX, mouseY);
     if (choice === "yes") {
@@ -348,17 +375,18 @@ function mouseClicked() {
 
 function mageSelectButtonPressed(mage) {
   playerMage = mage;
-  player = makePlayer();
-  dungeonNumber = 1;
-  currentTown = 1;
-  finishedThreeDungeons = false;
-  portalConfirmationOpen = false;
-  portalNeedsExit = false;
-  startDungeon();
-  screen = "game"; // The player ALWAYS starts in Dungeon 1.
+  beginDungeonOne();
 }
 
-function keyPressed() {
+function keyPressed(event) {
+  if (developerMenu) {
+    if (keyCode === ESCAPE) closeDeveloperMenu();
+    return false;
+  }
+  if (shop) {
+    if (keyCode === ESCAPE) closeShop();
+    return false;
+  }
   // The modal pauses the town. Enter accepts, Escape cancels.
   if (screen === "town" && portalConfirmationOpen) {
     if (keyCode === ENTER) {
@@ -366,6 +394,12 @@ function keyPressed() {
     } else if (keyCode === ESCAPE) {
       cancelTownPortal();
     }
+    return false;
+  }
+
+  if (DEVELOPER_MODE && (screen === "game" || screen === "town") &&
+      (key === "g" || key === "G") && !event?.repeat) {
+    openDeveloperMenu();
     return false;
   }
 
@@ -392,6 +426,10 @@ function keyPressed() {
       useTownPortal(true);
     }
   }
+}
+
+function mouseWheel(event) {
+  if (shop) return scrollShop(event);
 }
 
 function windowResized() {
