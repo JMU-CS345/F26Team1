@@ -30,6 +30,27 @@ describe("makeBoss", function () {
     expect(ENEMY_HITBOXES.golem.size).toBeGreaterThan(ENEMY_HITBOXES.zombie.size);
     expect(getEnemyDamage("archmage")).toBeGreaterThan(getEnemyDamage("zombie"));
   });
+
+  it("scales boss health and movement speed by dungeon", function () {
+    let dungeonTwoBoss = makeBoss("golem", 5, 7, 2);
+    let dungeonThreeBoss = makeBoss("archmage", 5, 7, 3);
+
+    expect(dungeonTwoBoss.health).toBe(BOSS_KINDS.golem.health * 2);
+    expect(dungeonTwoBoss.maxHealth).toBe(dungeonTwoBoss.health);
+    expect(dungeonTwoBoss.speedMultiplier).toBe(1.3);
+    expect(dungeonThreeBoss.health).toBe(BOSS_KINDS.archmage.health * 3);
+    expect(dungeonThreeBoss.maxHealth).toBe(dungeonThreeBoss.health);
+    expect(dungeonThreeBoss.speedMultiplier).toBe(1.5);
+  });
+});
+
+describe("stepToward", function () {
+  it("applies the boss dungeon speed multiplier", function () {
+    let boss = makeBoss("golem", 5, 5, 2);
+    let next = stepToward(boss, 5, 10, BOSS_KINDS.golem.speed);
+
+    expect(next.col - boss.col).toBeCloseTo(BOSS_KINDS.golem.speed * 1.3);
+  });
 });
 
 describe("isExitLocked", function () {
