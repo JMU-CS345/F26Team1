@@ -19,6 +19,10 @@ function drawRoomEnemies(room) {
 function drawEnemy(x, y, enemy) {
   let img = enemyImages[enemy.type];
   let size = getTileSize() * ENEMY_SCALE;
+  //Bosses are drawn bigger than one tile
+  if (enemy.scale) {
+    size = getTileSize() * enemy.scale;
+  }
   let hitbox = ENEMY_HITBOXES[enemy.type];
   let isBlinkingRed = enemy.redFlashUntil > millis() &&
     Math.floor(millis() / 100) % 2 === 0;
@@ -27,6 +31,9 @@ function drawEnemy(x, y, enemy) {
   imageMode(CENTER);
   if (isBlinkingRed) {
     tint(255, 0, 0);
+  } else if (enemy.alpha !== undefined && enemy.alpha < 255) {
+    //The wraith fades in and out
+    tint(255, enemy.alpha);
   }
   image(img, x, y, size, size);
   noTint();
@@ -40,7 +47,8 @@ function drawEnemy(x, y, enemy) {
       size * hitbox.size, size * hitbox.size);
   }
 
-  if (enemy.health > 0) {
+  //Bosses get the big bar at the top of the screen instead
+  if (enemy.health > 0 && !enemy.isBoss) {
     let barWidth = size * 0.8;
     let barHeight = Math.max(4, size * 0.08);
     let barY = y - size * 0.62;

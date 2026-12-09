@@ -1,0 +1,481 @@
+//Bosses. Each dungeon ends in a boss room and each boss has its own trick.
+//A boss is a normal enemy object with a few extra fields, so the sword, spells,
+//hit flash and health bar all work on it. The extra behavior lives here.
+//No p5 in this file so it can be tested with Jasmine.
+
+//How big (tiles), how tough and what each boss says when you walk in.
+//Figuring out how to beat each one is part of the fight, so no hints here.
+let BOSS_KINDS = {
+  golem: {
+    name: "Stone Golem", health: 160, damage: 2, speed: 0.012, scale: 2, hitbox: 1.4,
+    line: "The floor shakes. Something made of stone is waking up."
+  },
+  ember: {
+    name: "Ember Knight", health: 180, damage: 2, speed: 0.03, scale: 2, hitbox: 1.2,
+    line: "A knight in cracked black armor turns to face you. Heat rolls off him."
+  },
+  wraith: {
+    name: "Frost Wraith", health: 140, damage: 1, speed: 0.02, scale: 2, hitbox: 1.2,
+    line: "The air goes cold. A pale shape drifts out of the wall."
+  },
+  archmage: {
+    name: "Dark Archmage", health: 600, damage: 3, speed: 0.018, scale: 4, hitbox: 1.8,
+    line: "So the little mage made it this far. Let us end this."
+  }
+};
+
+//Each dungeon theme has its own miniboss
+let THEME_BOSS = { stone: "golem", lava: "ember", ice: "wraith" };
+let MINIBOSS_POOL = ["golem", "ember", "wraith"];
+
+//How much of a hit gets through in each situation
+let GOLEM_ARMOR = 0.3;        //Golem takes this much unless it is dazed
+let EMBER_BLOCK_ANGLE = 0.3;  //Ember blocks hits that come from in front of him
+let EMBER_ICE_BONUS = 2;      //Ice spells do double to Ember
+let BOSS_KNOCKBACK = 0.15;    //Bosses barely move when hit
+
+//Timings in milliseconds
+let GOLEM_CHARGE_EVERY = 3500;
+let GOLEM_WINDUP = 700;
+let GOLEM_CHARGE_TIME = 2500;    //Longest a charge can go on without hitting a wall
+let GOLEM_STUN_TIME = 2200;
+let WRAITH_SOLID_TIME = 3000;
+let WRAITH_FADE_TIME = 500;
+let WRAITH_GONE_TIME = 900;
+let WRAITH_SHOT_EVERY = 1400;
+let ARCHMAGE_SHOT_EVERY = 1400;
+let ARCHMAGE_FAST_SHOT_EVERY = 800;
+let ARCHMAGE_TELEPORT_EVERY = 5000;
+let ARCHMAGE_CHARGE_EVERY = 4000;
+
+//Bolts the bosses shoot at the player
+let bossBolts = [];
+let BOLT_SPEED = 0.12;
+let BOLT_SIZE = 0.3;
+
+//Let the rest of the game know how big the bosses are and how hard they hit.
+//These maps live in enemy.js and player.js and already handle the small enemies.
+for (let kind in BOSS_KINDS) {
+  ENEMY_HITBOXES[kind] = { size: BOSS_KINDS[kind].hitbox, rowOffset: 0, colOffset: 0 };
+  ENEMY_DAMAGE[kind] = BOSS_KINDS[kind].damage;
+}
+
+//Picks which miniboss guards this dungeon. randomValue is 0 to 1 so tests can pin it.
+function pickMiniboss(randomValue) {
+  let index = Math.floor(randomValue * MINIBOSS_POOL.length);
+  if (index >= MINIBOSS_POOL.length) {
+    index = MINIBOSS_POOL.length - 1;
+  }
+  return MINIBOSS_POOL[index];
+}
+
+//Dungeon 3 gets the final boss. The others get the miniboss that fits the theme,
+//and a random one if the theme is something new.
+function bossKindForDungeon(dungeonNumber, theme, randomValue) {
+  if (dungeonNumber >= 3) {
+    return "archmage";
+  }
+  if (THEME_BOSS[theme]) {
+    return THEME_BOSS[theme];
+  }
+  return pickMiniboss(randomValue);
+}
+
+//Makes the boss enemy object. Same shape as spawnEnemies makes, plus boss fields.
+function makeBoss(kind, row, col) {
+  let info = BOSS_KINDS[kind];
+  return {
+    type: kind,
+    kind: kind,
+    isBoss: true,
+    row: row,
+    col: col,
+    health: info.health,
+    maxHealth: info.maxHealth || info.health,
+    scale: info.scale,
+    alpha: 255,
+    redFlashUntil: 0,
+    knockbackUntil: 0,
+    knockbackRow: 0,
+    knockbackCol: 0,
+    weaponOverlapping: false,
+    //boss state
+    mode: "walk",
+    modeUntil: 0,
+    nextMoveAt: 0,
+    nextShotAt: 0,
+    nextTeleportAt: 0,
+    chargeRow: 0,
+    chargeCol: 0,
+    facingRow: 1,
+    facingCol: 0,
+    phase: 1,
+    shielded: false,
+    summoned: false,
+    blockedFlashUntil: 0
+  };
+}
+
+//True if the exit should stay shut. The boss has to die first.
+function isExitLocked(room) {
+  if (!room || !room.isExit || !room.enemies) {
+    return false;
+  }
+  for (let i = 0; i < room.enemies.length; i++) {
+    if (room.enemies[i].isBoss && room.enemies[i].health > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+//Finds the boss in a room, or null
+function findBoss(room) {
+  if (!room || !room.enemies) {
+    return null;
+  }
+  for (let i = 0; i < room.enemies.length; i++) {
+    if (room.enemies[i].isBoss) {
+      return room.enemies[i];
+    }
+  }
+  return null;
+}
+
+//True while the boss cannot be hurt at all
+function isBossInvulnerable(boss) {
+  if (boss.kind === "wraith") {
+    return boss.mode !== "solid" && boss.mode !== "walk";
+  }
+  if (boss.kind === "archmage") {
+    return boss.shielded;
+  }
+  return false;
+}
+
+//How much of a hit lands. source is "sword" or "spell".
+//spellType is fire, ice or mind for spells. fromRow/fromCol is where the hit came from.
+function bossDamageMultiplier(boss, source, spellType, fromRow, fromCol) {
+  if (isBossInvulnerable(boss)) {
+    return 0;
+  }
+  if (boss.kind === "golem") {
+    if (boss.mode === "stunned") {
+      return 1;
+    }
+    return GOLEM_ARMOR;
+  }
+  if (boss.kind === "ember") {
+    if (source === "spell" && spellType === "fire") {
+      return 0;
+    }
+    if (source === "spell" && spellType === "ice") {
+      return EMBER_ICE_BONUS;
+    }
+    //Hits from in front of him bounce off
+    let toHitRow = fromRow - boss.row;
+    let toHitCol = fromCol - boss.col;
+    let length = Math.sqrt(toHitRow * toHitRow + toHitCol * toHitCol);
+    if (length > 0) {
+      let dot = (toHitRow / length) * boss.facingRow + (toHitCol / length) * boss.facingCol;
+      if (dot > EMBER_BLOCK_ANGLE) {
+        return 0;
+      }
+    }
+    return 1;
+  }
+  return 1;
+}
+
+//Called after damageEnemy so the boss does not go flying
+function softenBossKnockback(boss) {
+  boss.knockbackRow *= BOSS_KNOCKBACK;
+  boss.knockbackCol *= BOSS_KNOCKBACK;
+}
+
+//Shoots one bolt from the boss toward the player
+function fireBossBolt(boss, playerRow, playerCol, now) {
+  let dRow = playerRow - boss.row;
+  let dCol = playerCol - boss.col;
+  let length = Math.sqrt(dRow * dRow + dCol * dCol);
+  if (length === 0) {
+    return;
+  }
+  bossBolts.push({
+    kind: boss.kind === "wraith" ? "shard" : "arcane",
+    row: boss.row,
+    col: boss.col,
+    rowStep: (dRow / length) * BOLT_SPEED,
+    colStep: (dCol / length) * BOLT_SPEED,
+    expiresAt: now + 4000
+  });
+}
+
+//Moves every bolt. Bolts that hit a wall or run out of time go away.
+//Returns how many bolts hit the player this frame.
+function updateBossBolts(tiles, now, playerRow, playerCol, playerSize) {
+  let hits = 0;
+  let kept = [];
+  for (let i = 0; i < bossBolts.length; i++) {
+    let bolt = bossBolts[i];
+    if (now >= bolt.expiresAt) {
+      continue;
+    }
+    bolt.row += bolt.rowStep;
+    bolt.col += bolt.colStep;
+    if (!isWalkable(tiles, Math.floor(bolt.row), Math.floor(bolt.col))) {
+      continue;
+    }
+    let reach = playerSize / 2 + BOLT_SIZE / 2;
+    if (Math.abs(bolt.row - playerRow) < reach && Math.abs(bolt.col - playerCol) < reach) {
+      hits++;
+      continue;
+    }
+    kept.push(bolt);
+  }
+  bossBolts = kept;
+  return hits;
+}
+
+function clearBossBolts() {
+  bossBolts = [];
+}
+
+//Turns the boss a little toward the player. Ember turns slowly so you can get behind him.
+function turnToward(boss, playerRow, playerCol, turnSpeed) {
+  let dRow = playerRow - boss.row;
+  let dCol = playerCol - boss.col;
+  let length = Math.sqrt(dRow * dRow + dCol * dCol);
+  if (length === 0) {
+    return;
+  }
+  boss.facingRow += (dRow / length - boss.facingRow) * turnSpeed;
+  boss.facingCol += (dCol / length - boss.facingCol) * turnSpeed;
+  let faceLength = Math.sqrt(boss.facingRow * boss.facingRow + boss.facingCol * boss.facingCol);
+  if (faceLength > 0) {
+    boss.facingRow /= faceLength;
+    boss.facingCol /= faceLength;
+  }
+}
+
+//One step toward the player at the given speed
+function stepToward(boss, targetRow, targetCol, speed) {
+  let dRow = targetRow - boss.row;
+  let dCol = targetCol - boss.col;
+  let length = Math.sqrt(dRow * dRow + dCol * dCol);
+  if (length < 0.05) {
+    return { row: boss.row, col: boss.col };
+  }
+  return { row: boss.row + (dRow / length) * speed, col: boss.col + (dCol / length) * speed };
+}
+
+//Picks a spot a few tiles away from the player for the wraith and archmage to teleport to.
+//canStand(row, col) comes from the game so the spot is not inside a wall.
+function pickTeleportSpot(playerRow, playerCol, canStand, randomValue) {
+  for (let tries = 0; tries < 12; tries++) {
+    let angle = (randomValue * 6.283) + tries * 0.9;
+    let distance = 3 + (tries % 3);
+    let row = playerRow + Math.sin(angle) * distance;
+    let col = playerCol + Math.cos(angle) * distance;
+    if (canStand(row, col)) {
+      return { row: row, col: col };
+    }
+  }
+  return null;
+}
+
+//The golem charged into a wall. Called by the game when a charging golem stops moving.
+function bossHitWall(boss, now) {
+  if (boss.kind === "golem" && boss.mode === "charge") {
+    boss.mode = "stunned";
+    boss.modeUntil = now + GOLEM_STUN_TIME;
+    boss.nextMoveAt = now + GOLEM_STUN_TIME + GOLEM_CHARGE_EVERY;
+  }
+}
+
+//Runs the boss for one frame. Returns where it wants to move to, or null to stay put.
+//Can also set result.spawn to a list of enemy types to add to the room.
+//otherEnemiesAlive is how many non boss enemies are still up, used for the archmage shield.
+function updateBoss(boss, playerRow, playerCol, now, canStand, otherEnemiesAlive, randomValue) {
+  let info = BOSS_KINDS[boss.kind];
+  let result = { row: null, col: null, spawn: null };
+
+  if (boss.kind === "golem") {
+    if (boss.mode === "stunned") {
+      if (now >= boss.modeUntil) {
+        boss.mode = "walk";
+      }
+      return result;
+    }
+    if (boss.mode === "windup") {
+      if (now >= boss.modeUntil) {
+        boss.mode = "charge";
+        boss.modeUntil = now + GOLEM_CHARGE_TIME;
+      }
+      return result;
+    }
+    if (boss.mode === "charge") {
+      if (now >= boss.modeUntil) {
+        boss.mode = "walk";
+        boss.nextMoveAt = now + GOLEM_CHARGE_EVERY;
+        return result;
+      }
+      //Keeps going in the direction it picked, 10 times normal speed, until it hits a wall
+      let next = stepToward(boss, boss.chargeRow, boss.chargeCol, info.speed * 10);
+      result.row = next.row;
+      result.col = next.col;
+      return result;
+    }
+    //walk
+    if (now >= boss.nextMoveAt) {
+      boss.mode = "windup";
+      boss.modeUntil = now + GOLEM_WINDUP;
+      //Aims past the player so it keeps charging into the wall behind them
+      let dRow = playerRow - boss.row;
+      let dCol = playerCol - boss.col;
+      boss.chargeRow = boss.row + dRow * 20;
+      boss.chargeCol = boss.col + dCol * 20;
+      return result;
+    }
+    let next = stepToward(boss, playerRow, playerCol, info.speed);
+    result.row = next.row;
+    result.col = next.col;
+    return result;
+  }
+
+  if (boss.kind === "ember") {
+    turnToward(boss, playerRow, playerCol, 0.03);
+    let next = stepToward(boss, playerRow, playerCol, info.speed);
+    result.row = next.row;
+    result.col = next.col;
+    return result;
+  }
+
+  if (boss.kind === "wraith") {
+    if (boss.mode === "walk") {
+      boss.mode = "solid";
+      boss.modeUntil = now + WRAITH_SOLID_TIME;
+      boss.nextShotAt = now + 600;
+    }
+    if (boss.mode === "solid") {
+      boss.alpha = 255;
+      if (now >= boss.nextShotAt) {
+        fireBossBolt(boss, playerRow, playerCol, now);
+        boss.nextShotAt = now + WRAITH_SHOT_EVERY;
+      }
+      if (now >= boss.modeUntil) {
+        boss.mode = "fade";
+        boss.modeUntil = now + WRAITH_FADE_TIME;
+      }
+      let next = stepToward(boss, playerRow, playerCol, info.speed);
+      result.row = next.row;
+      result.col = next.col;
+      return result;
+    }
+    if (boss.mode === "fade") {
+      boss.alpha = Math.max(0, 255 * (boss.modeUntil - now) / WRAITH_FADE_TIME);
+      if (now >= boss.modeUntil) {
+        boss.mode = "gone";
+        boss.modeUntil = now + WRAITH_GONE_TIME;
+        boss.alpha = 0;
+        let spot = pickTeleportSpot(playerRow, playerCol, canStand, randomValue);
+        if (spot !== null) {
+          boss.row = spot.row;
+          boss.col = spot.col;
+        }
+      }
+      return result;
+    }
+    if (boss.mode === "gone") {
+      if (now >= boss.modeUntil) {
+        boss.mode = "appear";
+        boss.modeUntil = now + WRAITH_FADE_TIME;
+      }
+      return result;
+    }
+    if (boss.mode === "appear") {
+      boss.alpha = 255 - Math.max(0, 255 * (boss.modeUntil - now) / WRAITH_FADE_TIME);
+      if (now >= boss.modeUntil) {
+        boss.mode = "solid";
+        boss.modeUntil = now + WRAITH_SOLID_TIME;
+        boss.alpha = 255;
+      }
+      return result;
+    }
+  }
+
+  if (boss.kind === "archmage") {
+    //Phases change with health
+    if (boss.phase === 1 && boss.health <= boss.maxHealth / 2) {
+      boss.phase = 2;
+      boss.shielded = true;
+      boss.summoned = true;
+      result.spawn = ["skeleton", "zombie"];
+    } else if (boss.phase === 2 && boss.shielded && otherEnemiesAlive === 0) {
+      //Minions are dead, the shield comes down
+      boss.shielded = false;
+    }
+    if (boss.phase === 2 && boss.health <= boss.maxHealth / 4) {
+      boss.phase = 3;
+      boss.shielded = false;
+    }
+
+    let shotEvery = boss.phase === 3 ? ARCHMAGE_FAST_SHOT_EVERY : ARCHMAGE_SHOT_EVERY;
+    if (boss.nextShotAt === 0) {
+      boss.nextShotAt = now + 1200;
+      boss.nextTeleportAt = now + ARCHMAGE_TELEPORT_EVERY;
+      boss.nextMoveAt = now + ARCHMAGE_CHARGE_EVERY;
+    }
+    if (now >= boss.nextShotAt) {
+      fireBossBolt(boss, playerRow, playerCol, now);
+      boss.nextShotAt = now + shotEvery;
+    }
+    if (now >= boss.nextTeleportAt) {
+      let spot = pickTeleportSpot(playerRow, playerCol, canStand, randomValue);
+      if (spot !== null) {
+        boss.row = spot.row;
+        boss.col = spot.col;
+      }
+      boss.nextTeleportAt = now + ARCHMAGE_TELEPORT_EVERY;
+      return result;
+    }
+
+    //Phase 3 adds charges like the golem
+    if (boss.phase === 3) {
+      if (boss.mode === "charge") {
+        if (now >= boss.modeUntil) {
+          boss.mode = "walk";
+          boss.nextMoveAt = now + ARCHMAGE_CHARGE_EVERY;
+        } else {
+          let next = stepToward(boss, boss.chargeRow, boss.chargeCol, info.speed * 5);
+          result.row = next.row;
+          result.col = next.col;
+          return result;
+        }
+      } else if (now >= boss.nextMoveAt) {
+        boss.mode = "charge";
+        boss.modeUntil = now + GOLEM_CHARGE_TIME;
+        boss.chargeRow = boss.row + (playerRow - boss.row) * 6;
+        boss.chargeCol = boss.col + (playerCol - boss.col) * 6;
+        return result;
+      }
+    }
+
+    //Keeps its distance, backs off if you get close
+    let dRow = playerRow - boss.row;
+    let dCol = playerCol - boss.col;
+    let distance = Math.sqrt(dRow * dRow + dCol * dCol);
+    if (distance < 3) {
+      let next = stepToward(boss, boss.row - dRow, boss.col - dCol, info.speed);
+      result.row = next.row;
+      result.col = next.col;
+    } else if (distance > 5) {
+      let next = stepToward(boss, playerRow, playerCol, info.speed);
+      result.row = next.row;
+      result.col = next.col;
+    }
+    return result;
+  }
+
+  return result;
+}

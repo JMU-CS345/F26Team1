@@ -87,11 +87,23 @@ function drawRoom(room, theme) {
       }
       rect(x, y, size, size);
 
-      //The exit is a dark doorway with a gold frame
+      //The exit is a dark doorway with a gold frame.
+      //While the boss is alive it is shut with bars across it.
       if (tile === EXIT) {
+        let locked = isExitLocked(room);
         fill(20, 15, 25);
         rect(x + size * 0.2, y + size * 0.1, size * 0.6, size * 0.8);
-        stroke(230, 190, 70);
+        if (locked) {
+          stroke(120, 110, 100);
+          strokeWeight(3);
+          for (let i = 1; i <= 3; i++) {
+            let barX = x + size * 0.2 + size * 0.15 * i;
+            line(barX, y + size * 0.1, barX, y + size * 0.9);
+          }
+          stroke(140, 120, 60);
+        } else {
+          stroke(230, 190, 70);
+        }
         strokeWeight(3);
         noFill();
         rect(x + size * 0.2, y + size * 0.1, size * 0.6, size * 0.8);
@@ -125,6 +137,18 @@ function drawRoomDecor(room, theme) {
     let tall = DECOR_JOBS[piece.job].tall;
     image(img, offsetX + piece.col * size, offsetY + piece.row * size, size * wide, size * tall);
   }
+}
+
+//Little reminder of the controls along the top
+function drawControlHints() {
+  push();
+  noStroke();
+  fill(255, 255, 255, 170);
+  textAlign(RIGHT, TOP);
+  textSize(13);
+  textStyle(NORMAL);
+  text("WASD move   E sword   Click spell", width - 12, 10);
+  pop();
 }
 
 //Small label in the corner so you can tell which dungeon you are in
