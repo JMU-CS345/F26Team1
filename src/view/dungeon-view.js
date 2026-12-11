@@ -3,6 +3,9 @@
 
 //Pictures for the walls and decor, loaded by loadDecorImages()
 let decorImages = {};
+let chestEnemyImage;
+let chestClosedImage;
+let chestOpenImage;
 
 //Colors for each dungeon theme
 let THEME_COLORS = {
@@ -14,6 +17,9 @@ let THEME_COLORS = {
 //Loads the wall picture and every decor piece for every theme.
 //Call this from preload() in sketch.js.
 function loadDecorImages() {
+  chestEnemyImage = loadImage("assets/chest_enemy.png");
+  chestClosedImage = loadImage("assets/chest_closed.png");
+  chestOpenImage = loadImage("assets/chest_open.png");
   for (let theme in THEME_JOBS) {
     decorImages[theme] = {};
     decorImages[theme].wall = loadImage("assets/decor/" + theme + "-wall.png");
@@ -107,7 +113,7 @@ function drawRoom(room, theme) {
       }
 
       //The exit is a dark doorway with a gold frame.
-      //While the boss is alive it is shut with bars across it.
+      //While the room is locked it is shut with bars across it.
       if (tile === EXIT) {
         let locked = isExitLocked(room);
         fill(20, 15, 25);
@@ -132,7 +138,49 @@ function drawRoom(room, theme) {
   }
 
   drawRoomDecor(room, theme);
+  drawRoomChest(room);
   pop();
+}
+
+function drawRoomChest(room) {
+  let size = getTileSize();
+  if (room.enemyChest) {
+    imageMode(CENTER);
+    image(chestEnemyImage, tileToPixelX(MIDDLE_COL + 0.5),
+      tileToPixelY(MIDDLE_ROW + 0.5), size, size);
+  }
+
+  if (room.lootChest) {
+    let chestImage = room.lootChest.state === "open" ?
+      chestOpenImage : chestClosedImage;
+    imageMode(CENTER);
+    image(chestImage,
+      tileToPixelX(room.lootChest.col + 0.5),
+      tileToPixelY(room.lootChest.row + 0.5), size, size);
+  }
+}
+
+function drawItemNotification(notification, now) {
+  if (!notification) {
+    return false;
+  }
+
+  const elapsed = now - notification.startedAt;
+  const duration = 2000;
+  if (elapsed < 0 || elapsed >= duration) {
+    return false;
+  }
+
+  const progress = elapsed / duration;
+  push();
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(24);
+  noStroke();
+  fill(255, 255 * (1 - progress));
+  text(notification.text, width / 2, height * 0.28 - progress * 40);
+  pop();
+  return true;
 }
 
 //Draws every decor piece in the room on top of the tiles.
@@ -229,10 +277,11 @@ function drawDungeonMinimap(dungeon, currentRoom, mageType) {
 
   stroke(128, 112, 93);
   strokeWeight(2);
+  let revealMap = dungeon.mapRevealed === true;
   for (let row = 0; row < DUNGEON_GRID_ROWS; row++) {
     for (let col = 0; col < DUNGEON_GRID_COLS; col++) {
       let room = dungeon.rooms[row][col];
-      if (!room || !room.visited) {
+      if (!room || (!room.visited && !revealMap)) {
         continue;
       }
 
@@ -244,7 +293,7 @@ function drawDungeonMinimap(dungeon, currentRoom, mageType) {
         }
         let neighbor = dungeon.rooms[
           row + direction.rowStep][col + direction.colStep];
-        if (!neighbor || !neighbor.visited) {
+        if (!neighbor || (!neighbor.visited && !revealMap)) {
           continue;
         }
         let centerX = gridX + col * (cellSize + gap) + cellSize / 2;
@@ -260,7 +309,7 @@ function drawDungeonMinimap(dungeon, currentRoom, mageType) {
   for (let row = 0; row < DUNGEON_GRID_ROWS; row++) {
     for (let col = 0; col < DUNGEON_GRID_COLS; col++) {
       let room = dungeon.rooms[row][col];
-      if (!room || !room.visited) {
+      if (!room || (!room.visited && !revealMap)) {
         continue;
       }
 
@@ -268,6 +317,12 @@ function drawDungeonMinimap(dungeon, currentRoom, mageType) {
         fill(currentColor);
       } else {
         fill(190, 170, 135);
+      }
+      if (revealMap && room.isExit) {
+        stroke(255, 215, 72);
+        strokeWeight(2);
+      } else {
+        noStroke();
       }
       rect(gridX + col * (cellSize + gap),
         gridY + row * (cellSize + gap), cellSize, cellSize);

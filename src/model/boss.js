@@ -118,9 +118,15 @@ function makeBoss(kind, row, col, dungeonNumber = 1) {
   };
 }
 
-//True if the exit should stay shut. The boss has to die first.
+//True while a room chest is closed or a boss guards the dungeon exit.
 function isExitLocked(room) {
-  if (!room || !room.isExit || !room.enemies) {
+  if (!room) {
+    return false;
+  }
+  if (room.enemyChest) {
+    return true;
+  }
+  if (!room.isExit || !room.enemies) {
     return false;
   }
   for (let i = 0; i < room.enemies.length; i++) {
