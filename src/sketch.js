@@ -89,6 +89,8 @@ function draw() {
 
       // checkDoors() might have switched us into a town.
       if (screen === "game") {
+        collectRoomLootChest(currentRoom, playerRow, playerCol, dungeon,
+          dungeonNumber, progression);
         updateSpells(currentRoom, millis(), hitEnemyWithSpell);
         checkAttackInput();
         if (!weaponCanAttack && millis() >= weaponWaitUntil) weaponCanAttack = true;
@@ -166,12 +168,27 @@ function startDungeon() {
   weaponCanAttack = true;
   spellWaitUntil = 0;
   dungeon = generateDungeon();
+  assignGuaranteedMapChest(dungeon);
   currentRoom = dungeon.rooms[dungeon.startRow][dungeon.startCol];
-  currentRoom.visited = true;
   playerRow = MIDDLE_ROW + 0.5;
   playerCol = MIDDLE_COL + 0.5;
   lairIntroOpen = false;
+  enterCurrentRoom();
+}
+
+function enterCurrentRoom() {
+  let firstEntry = !currentRoom.visited;
   fillRoomEnemies();
+  if (firstEntry) {
+    if (currentRoom !== dungeon.mapChestRoom) {
+      let enemyChestSpawned = maybeSpawnRoomChest(currentRoom, dungeonNumber);
+      if (!enemyChestSpawned) {
+        maybeSpawnLootChest(currentRoom, playerRow, playerCol);
+      }
+    }
+  }
+  currentRoom.visited = true;
+  openRoomChest(currentRoom, progression);
 }
 
 //Spawns the enemies for the room you just walked into, once.
@@ -447,6 +464,12 @@ function checkEnemyPlayerContact() {
       currentRoom.enemies.splice(i, 1);
       //Beating the final boss wins the game
       if (enemy.isBoss && enemy.kind === "archmage") {
+        if (currentRoom.chest &&
+            currentRoom.enemies.some(other => other.health > 0)) {
+          currentRoom.bossDefeated = true;
+          continue;
+        }
+        openRoomChest(currentRoom, progression);
         finishDungeon();
         return;
       }
@@ -469,9 +492,13 @@ function checkEnemyPlayerContact() {
         clearRoomAttacks();
         return;
       }
+
     }
+  }
 
-
+  openRoomChest(currentRoom, progression);
+  if (currentRoom.bossDefeated && currentRoom.enemies.length === 0) {
+    finishDungeon();
   }
 }
 
@@ -480,7 +507,6 @@ function goToRoom(directionName) {
   let d = getDirection(directionName);
   currentRoom = dungeon.rooms[
     currentRoom.row + d.rowStep][currentRoom.col + d.colStep];
-  currentRoom.visited = true;
 
   if (directionName === "up") {
     playerRow = ROOM_ROWS - 2 + 0.5;
@@ -496,7 +522,7 @@ function goToRoom(directionName) {
     playerCol = 1 + 0.5;
   }
 
-  fillRoomEnemies();
+  enterCurrentRoom();
 
   //First time into the boss room, show who you are up against
   if (currentRoom.isExit && findBoss(currentRoom) && !currentRoom.lairShown) {

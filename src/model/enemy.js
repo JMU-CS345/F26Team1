@@ -64,6 +64,8 @@ function spawnEnemies(room, playerRow, playerCol, dungeonNumber = 1) {
       if (room.tiles[row][col] !== WALL &&
           room.tiles[row][col] !== SOLID &&
           room.tiles[row][col] !== EXIT &&
+      (!room.lootChest ||
+        room.lootChest.row !== row || room.lootChest.col !== col) &&
           (row !== playerTileRow || col !== playerTileCol)) {
         candidates.push({ row: row, col: col });
       }
