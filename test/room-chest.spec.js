@@ -3,7 +3,7 @@ describe("room chests", function () {
     let room = { visited: false };
 
     expect(maybeSpawnRoomChest(room, 1, 0.099)).toBe(true);
-    expect(room.enemyChest).toEqual({ reward: 50 });
+    expect(room.enemyChest).toEqual({ reward: 100 });
     expect(maybeSpawnRoomChest(room, 1, 0)).toBe(false);
 
     expect(maybeSpawnRoomChest({ visited: true }, 1, 0)).toBe(false);
@@ -14,17 +14,18 @@ describe("room chests", function () {
   });
 
   it("scales locked-room chest rewards by dungeon", function () {
+    let expectedRewards = [100, 200, 300];
     for (let dungeonNumber = 1; dungeonNumber <= 3; dungeonNumber++) {
       let room = { visited: false };
       expect(maybeSpawnRoomChest(room, dungeonNumber, 0)).toBe(true);
-      expect(room.enemyChest.reward).toBe(dungeonNumber * 50);
+      expect(room.enemyChest.reward).toBe(expectedRewards[dungeonNumber - 1]);
     }
   });
 
   it("awards locked-room chest gold only after the room is clear, then removes it", function () {
     let progression = new Progression();
     let room = {
-      enemyChest: { reward: 100 },
+      enemyChest: { reward: 200 },
       enemies: [{ health: 1 }],
     };
 
@@ -36,7 +37,7 @@ describe("room chests", function () {
     expect(openRoomChest(room, progression)).toBe(true);
     expect(room.enemyChest).toBeUndefined();
     expect(isExitLocked(room)).toBe(false);
-    expect(progression.getGold()).toBe(100);
+    expect(progression.getGold()).toBe(200);
     expect(openRoomChest(room, progression)).toBe(false);
   });
 
@@ -71,9 +72,14 @@ describe("room chests", function () {
       5.5, 7.5, 0)).toBe(false);
   });
 
-  it("awards a random 25-50 gold amount scaled by dungeon and leaves an open chest", function () {
+  it("awards a random 50-100 gold amount scaled by dungeon and leaves an open chest", function () {
+    const expectedGold = {
+      1: [50, 100],
+      2: [100, 200],
+      3: [150, 300],
+    };
     for (let dungeonNumber = 1; dungeonNumber <= 3; dungeonNumber++) {
-      for (const [roll, amount] of [[0, 25], [0.999, 50]]) {
+      for (const [index, roll] of [0, 0.999].entries()) {
         let progression = new Progression();
         let dungeon = { mapRevealed: false };
         let room = {
@@ -82,7 +88,7 @@ describe("room chests", function () {
 
         expect(collectRoomLootChest(room, 3.5, 4.5, dungeon,
           dungeonNumber, progression, roll)).toBe(true);
-        expect(progression.getGold()).toBe(amount * dungeonNumber);
+        expect(progression.getGold()).toBe(expectedGold[dungeonNumber][index]);
         expect(room.lootChest.state).toBe("open");
         expect(collectRoomLootChest(room, 3.5, 4.5, dungeon,
           dungeonNumber, progression, roll)).toBe(false);

@@ -160,6 +160,29 @@ function drawRoomChest(room) {
   }
 }
 
+function drawItemNotification(notification, now) {
+  if (!notification) {
+    return false;
+  }
+
+  const elapsed = now - notification.startedAt;
+  const duration = 2000;
+  if (elapsed < 0 || elapsed >= duration) {
+    return false;
+  }
+
+  const progress = elapsed / duration;
+  push();
+  textAlign(CENTER, CENTER);
+  textStyle(BOLD);
+  textSize(24);
+  noStroke();
+  fill(255, 255 * (1 - progress));
+  text(notification.text, width / 2, height * 0.28 - progress * 40);
+  pop();
+  return true;
+}
+
 //Draws every decor piece in the room on top of the tiles.
 //SOLID tiles are drawn as floor first so the piece sits on floor, not on a wall color.
 function drawRoomDecor(room, theme) {

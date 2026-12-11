@@ -20,6 +20,7 @@ let weaponAttacking = false;
 let weaponCanAttack = true;
 let spellWaitUntil = 0;
 let hitboxesVisible = false;
+let itemNotification = null;
 
 // Progression survives replacement of the live mage after death.
 const progression = new Progression();
@@ -89,8 +90,7 @@ function draw() {
 
       // checkDoors() might have switched us into a town.
       if (screen === "game") {
-        collectRoomLootChest(currentRoom, playerRow, playerCol, dungeon,
-          dungeonNumber, progression);
+        collectCurrentRoomLootChest();
         updateSpells(currentRoom, millis(), hitEnemyWithSpell);
         checkAttackInput();
         if (!weaponCanAttack && millis() >= weaponWaitUntil) weaponCanAttack = true;
@@ -141,6 +141,9 @@ function draw() {
       drawControlHints();
       drawBossHealthBar(findBoss(currentRoom));
       drawDungeonMinimap(dungeon, currentRoom, playerMage);
+      if (!drawItemNotification(itemNotification, millis())) {
+        itemNotification = null;
+      }
       if (lairIntroOpen) {
         drawLairIntro(findBoss(currentRoom));
       }
@@ -167,6 +170,7 @@ function startDungeon() {
   weaponWaitUntil = 0;
   weaponCanAttack = true;
   spellWaitUntil = 0;
+  itemNotification = null;
   dungeon = generateDungeon();
   assignGuaranteedMapChest(dungeon);
   currentRoom = dungeon.rooms[dungeon.startRow][dungeon.startCol];
@@ -188,7 +192,35 @@ function enterCurrentRoom() {
     }
   }
   currentRoom.visited = true;
-  openRoomChest(currentRoom, progression);
+  openCurrentRoomChest();
+}
+
+function showItemNotification(item) {
+  itemNotification = {
+    text: "You got " + item + "!",
+    startedAt: millis(),
+  };
+}
+
+function collectCurrentRoomLootChest() {
+  const chest = currentRoom.lootChest;
+  if (!chest || !collectRoomLootChest(currentRoom, playerRow, playerCol,
+      dungeon, dungeonNumber, progression)) {
+    return false;
+  }
+
+  showItemNotification(chest.type === "map" ? "a map" : chest.gold + " gold");
+  return true;
+}
+
+function openCurrentRoomChest() {
+  const reward = currentRoom.enemyChest?.reward;
+  if (reward === undefined || !openRoomChest(currentRoom, progression)) {
+    return false;
+  }
+
+  showItemNotification(reward + " gold");
+  return true;
 }
 
 //Spawns the enemies for the room you just walked into, once.
@@ -464,12 +496,12 @@ function checkEnemyPlayerContact() {
       currentRoom.enemies.splice(i, 1);
       //Beating the final boss wins the game
       if (enemy.isBoss && enemy.kind === "archmage") {
-        if (currentRoom.chest &&
+        if (currentRoom.enemyChest &&
             currentRoom.enemies.some(other => other.health > 0)) {
           currentRoom.bossDefeated = true;
           continue;
         }
-        openRoomChest(currentRoom, progression);
+        openCurrentRoomChest();
         finishDungeon();
         return;
       }
@@ -496,7 +528,7 @@ function checkEnemyPlayerContact() {
     }
   }
 
-  openRoomChest(currentRoom, progression);
+  openCurrentRoomChest();
   if (currentRoom.bossDefeated && currentRoom.enemies.length === 0) {
     finishDungeon();
   }

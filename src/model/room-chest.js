@@ -9,7 +9,7 @@ function maybeSpawnRoomChest(room, dungeonNumber, randomValue = Math.random()) {
   }
 
   const dungeon = Math.min(3, Math.max(1, dungeonNumber));
-  room.enemyChest = { reward: dungeon * 50 };
+  room.enemyChest = { reward: dungeon * 100 };
   return true;
 }
 
@@ -120,7 +120,7 @@ function collectRoomLootChest(room, playerRow, playerCol, dungeon,
   if (chest.type === "map") {
     dungeon.mapRevealed = true;
   } else {
-    const gold = (25 + Math.floor(goldRoll * 26)) *
+    const gold = (50 + Math.floor(goldRoll * 51)) *
       Math.min(3, Math.max(1, dungeonNumber));
     if (!progression.addGold(gold)) {
       return false;
