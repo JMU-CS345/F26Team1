@@ -82,16 +82,18 @@ function bossKindForDungeon(dungeonNumber, theme, randomValue) {
 }
 
 //Makes the boss enemy object. Same shape as spawnEnemies makes, plus boss fields.
-function makeBoss(kind, row, col) {
+function makeBoss(kind, row, col, dungeonNumber = 1) {
   let info = BOSS_KINDS[kind];
+  let difficulty = enemyDifficultyForDungeon(dungeonNumber);
   return {
     type: kind,
     kind: kind,
     isBoss: true,
     row: row,
     col: col,
-    health: info.health,
-    maxHealth: info.maxHealth || info.health,
+    health: info.health * difficulty.health,
+    maxHealth: (info.maxHealth || info.health) * difficulty.health,
+    speedMultiplier: difficulty.speed,
     scale: info.scale,
     alpha: 255,
     redFlashUntil: 0,
@@ -266,7 +268,11 @@ function stepToward(boss, targetRow, targetCol, speed) {
   if (length < 0.05) {
     return { row: boss.row, col: boss.col };
   }
-  return { row: boss.row + (dRow / length) * speed, col: boss.col + (dCol / length) * speed };
+  let scaledSpeed = speed * (boss.speedMultiplier || 1);
+  return {
+    row: boss.row + (dRow / length) * scaledSpeed,
+    col: boss.col + (dCol / length) * scaledSpeed
+  };
 }
 
 //Picks a spot a few tiles away from the player for the wraith and archmage to teleport to.

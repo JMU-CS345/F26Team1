@@ -77,6 +77,8 @@ function drawRoom(room, theme) {
           continue;
         }
         fill(colors.wall);
+      } else if (tile === DOOR && isExitLocked(room)) {
+        fill(colors.wall);
       } else if (tile === DOOR) {
         fill(colors.door);
       } else if ((row + col) % 2 === 0) {
@@ -86,6 +88,23 @@ function drawRoom(room, theme) {
         fill(colors.floorAlt);
       }
       rect(x, y, size, size);
+
+      if (tile === DOOR && isExitLocked(room)) {
+        stroke(150, 135, 115);
+        strokeWeight(Math.max(1, size * 0.04));
+        if (row === 0 || row === ROOM_ROWS - 1) {
+          line(x + size * 0.3, y + size * 0.15,
+            x + size * 0.3, y + size * 0.85);
+          line(x + size * 0.7, y + size * 0.15,
+            x + size * 0.7, y + size * 0.85);
+        } else {
+          line(x + size * 0.15, y + size * 0.3,
+            x + size * 0.85, y + size * 0.3);
+          line(x + size * 0.15, y + size * 0.7,
+            x + size * 0.85, y + size * 0.7);
+        }
+        noStroke();
+      }
 
       //The exit is a dark doorway with a gold frame.
       //While the boss is alive it is shut with bars across it.
@@ -160,5 +179,99 @@ function drawDungeonLabel(dungeonNumber, theme) {
   textSize(18);
   textStyle(NORMAL);
   text("Dungeon " + dungeonNumber + "  (" + theme + ")", 12, 10);
+  pop();
+}
+
+function getMageMinimapColor(mageType) {
+  if (mageType === "ice") {
+    return [65, 145, 225];
+  }
+  if (mageType === "mind") {
+    return [165, 90, 205];
+  }
+  return [215, 65, 60];
+}
+
+function drawDungeonMinimap(dungeon, currentRoom, mageType) {
+  if (!dungeon || !currentRoom) {
+    return;
+  }
+
+  let cellSize = 12;
+  let gap = 4;
+  let padding = 8;
+  let titleHeight = 14;
+  let gridWidth = DUNGEON_GRID_COLS * cellSize +
+    (DUNGEON_GRID_COLS - 1) * gap;
+  let gridHeight = DUNGEON_GRID_ROWS * cellSize +
+    (DUNGEON_GRID_ROWS - 1) * gap;
+  let panelWidth = gridWidth + padding * 2;
+  let panelHeight = gridHeight + padding * 2 + titleHeight;
+  let x = width - panelWidth - 12;
+  let y = height - panelHeight - 12;
+  let gridX = x + padding;
+  let gridY = y + padding + titleHeight;
+  let currentColor = getMageMinimapColor(mageType);
+
+  push();
+  rectMode(CORNER);
+  fill(15, 11, 20, 200);
+  stroke(181, 146, 91, 220);
+  strokeWeight(1);
+  rect(x, y, panelWidth, panelHeight);
+
+  noStroke();
+  fill(235, 220, 195);
+  textAlign(LEFT, TOP);
+  textSize(10);
+  textStyle(BOLD);
+  text("MAP", gridX, y + 4);
+
+  stroke(128, 112, 93);
+  strokeWeight(2);
+  for (let row = 0; row < DUNGEON_GRID_ROWS; row++) {
+    for (let col = 0; col < DUNGEON_GRID_COLS; col++) {
+      let room = dungeon.rooms[row][col];
+      if (!room || !room.visited) {
+        continue;
+      }
+
+      for (let i = 0; i < DIRECTIONS.length; i++) {
+        let direction = DIRECTIONS[i];
+        if (direction.name === "up" || direction.name === "left" ||
+            !room.doors[direction.name]) {
+          continue;
+        }
+        let neighbor = dungeon.rooms[
+          row + direction.rowStep][col + direction.colStep];
+        if (!neighbor || !neighbor.visited) {
+          continue;
+        }
+        let centerX = gridX + col * (cellSize + gap) + cellSize / 2;
+        let centerY = gridY + row * (cellSize + gap) + cellSize / 2;
+        let neighborX = gridX + neighbor.col * (cellSize + gap) + cellSize / 2;
+        let neighborY = gridY + neighbor.row * (cellSize + gap) + cellSize / 2;
+        line(centerX, centerY, neighborX, neighborY);
+      }
+    }
+  }
+
+  noStroke();
+  for (let row = 0; row < DUNGEON_GRID_ROWS; row++) {
+    for (let col = 0; col < DUNGEON_GRID_COLS; col++) {
+      let room = dungeon.rooms[row][col];
+      if (!room || !room.visited) {
+        continue;
+      }
+
+      if (room === currentRoom) {
+        fill(currentColor);
+      } else {
+        fill(190, 170, 135);
+      }
+      rect(gridX + col * (cellSize + gap),
+        gridY + row * (cellSize + gap), cellSize, cellSize);
+    }
+  }
   pop();
 }

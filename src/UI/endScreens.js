@@ -267,7 +267,7 @@ function drawCreditsScreen() {
     { text: "Devin Shifflett", type: "name" },
     { text: "Callie DuBois", type: "name" },
     { text: "Zaina Olibah", type: "name" },
-    { text: "Aiden Kleen", type: "name" },
+    { text: "Aidan Kleen", type: "name" },
     { text: "", type: "space" },
     { text: "THANK YOU FOR PLAYING", type: "heading" }
   ];

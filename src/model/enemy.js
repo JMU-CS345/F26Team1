@@ -3,6 +3,16 @@ let MIN_ROOM_SKELETONS = 1;
 let MAX_ROOM_SKELETONS = 3;
 let ENEMY_TYPES = ["skeleton", "slime", "zombie"];
 const COMMON_ENEMY_HEALTH = 100;
+function enemyDifficultyForDungeon(dungeonNumber) {
+  if (dungeonNumber >= 3) {
+    return { health: 3, speed: 1.5 };
+  }
+  if (dungeonNumber === 2) {
+    return { health: 2, speed: 1.3 };
+  }
+  return { health: 1, speed: 1 };
+}
+
 let ENEMY_HITBOXES = {
   slime: { size: 0.5, rowOffset: 0.1, colOffset: 0 },
   skeleton: { size: 0.8, rowOffset: 0, colOffset: 0 },
@@ -43,7 +53,8 @@ function damageEnemy(enemy, playerRow, playerCol, now, amount = 1) {
   enemy.knockbackUntil = now + 200;
 }
 
-function spawnEnemies(room, playerRow, playerCol) {
+function spawnEnemies(room, playerRow, playerCol, dungeonNumber = 1) {
+  let difficulty = enemyDifficultyForDungeon(dungeonNumber);
   let candidates = [];
   let playerTileRow = Math.floor(playerRow);
   let playerTileCol = Math.floor(playerCol);
@@ -67,13 +78,14 @@ function spawnEnemies(room, playerRow, playerCol) {
     let candidateIndex = Math.floor(Math.random() * candidates.length);
     let position = candidates.splice(candidateIndex, 1)[0];
     let type = ENEMY_TYPES[Math.floor(Math.random() * ENEMY_TYPES.length)];
-    let health = COMMON_ENEMY_HEALTH;
+    let health = COMMON_ENEMY_HEALTH * difficulty.health;
     enemies.push({
       row: position.row + 0.5,
       col: position.col + 0.5,
       type: type,
       health: health,
       maxHealth: health,
+      speedMultiplier: difficulty.speed,
       weaponOverlapping: false,
       redFlashUntil: 0,
       knockbackUntil: 0,
