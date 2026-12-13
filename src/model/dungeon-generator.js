@@ -58,6 +58,7 @@ function makeRoom(gridRow, gridCol) {
     decor: [],
     isStart: false,
     isExit: false,
+    visited: false,
   };
   return room;
 }

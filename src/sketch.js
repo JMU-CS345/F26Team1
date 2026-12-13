@@ -20,6 +20,7 @@ let weaponAttacking = false;
 let weaponCanAttack = true;
 let spellWaitUntil = 0;
 let hitboxesVisible = false;
+let itemNotification = null;
 
 // Progression survives replacement of the live mage after death.
 const progression = new Progression();
@@ -91,6 +92,7 @@ function draw() {
 
       // checkDoors() might have switched us into a town.
       if (screen === "game") {
+        collectCurrentRoomLootChest();
         updateSpells(currentRoom, millis(), hitEnemyWithSpell);
         checkAttackInput();
         if (!weaponCanAttack && millis() >= weaponWaitUntil) weaponCanAttack = true;
@@ -142,6 +144,10 @@ function draw() {
       drawPlayerHealth(player);
       drawControlHints();
       drawBossHealthBar(findBoss(currentRoom));
+      drawDungeonMinimap(dungeon, currentRoom, playerMage);
+      if (!drawItemNotification(itemNotification, millis())) {
+        itemNotification = null;
+      }
       if (lairIntroOpen) {
         drawLairIntro(findBoss(currentRoom));
       }
@@ -170,12 +176,57 @@ function startDungeon() {
   weaponWaitUntil = 0;
   weaponCanAttack = true;
   spellWaitUntil = 0;
+  itemNotification = null;
   dungeon = generateDungeon();
+  assignGuaranteedMapChest(dungeon);
   currentRoom = dungeon.rooms[dungeon.startRow][dungeon.startCol];
   playerRow = MIDDLE_ROW + 0.5;
   playerCol = MIDDLE_COL + 0.5;
   lairIntroOpen = false;
+  enterCurrentRoom();
+}
+
+function enterCurrentRoom() {
+  let firstEntry = !currentRoom.visited;
   fillRoomEnemies();
+  if (firstEntry) {
+    if (currentRoom !== dungeon.mapChestRoom) {
+      let enemyChestSpawned = maybeSpawnRoomChest(currentRoom, dungeonNumber);
+      if (!enemyChestSpawned) {
+        maybeSpawnLootChest(currentRoom, playerRow, playerCol);
+      }
+    }
+  }
+  currentRoom.visited = true;
+  openCurrentRoomChest();
+}
+
+function showItemNotification(item) {
+  itemNotification = {
+    text: "You got " + item + "!",
+    startedAt: millis(),
+  };
+}
+
+function collectCurrentRoomLootChest() {
+  const chest = currentRoom.lootChest;
+  if (!chest || !collectRoomLootChest(currentRoom, playerRow, playerCol,
+      dungeon, dungeonNumber, progression)) {
+    return false;
+  }
+
+  showItemNotification(chest.type === "map" ? "a map" : chest.gold + " gold");
+  return true;
+}
+
+function openCurrentRoomChest() {
+  const reward = currentRoom.enemyChest?.reward;
+  if (reward === undefined || !openRoomChest(currentRoom, progression)) {
+    return false;
+  }
+
+  showItemNotification(reward + " gold");
+  return true;
 }
 
 //Spawns the enemies for the room you just walked into, once.
@@ -186,7 +237,8 @@ function fillRoomEnemies() {
     return;
   }
   if (!currentRoom.isExit) {
-    currentRoom.enemies = spawnEnemies(currentRoom, playerRow, playerCol);
+    currentRoom.enemies = spawnEnemies(
+      currentRoom, playerRow, playerCol, dungeonNumber);
     return;
   }
   let kind = bossKindForDungeon(dungeonNumber, dungeon.theme, Math.random());
@@ -199,10 +251,11 @@ function fillRoomEnemies() {
   } else {
     bossCol = playerCol > MIDDLE_COL ? 3.5 : ROOM_COLS - 4.5;
   }
-  let boss = makeBoss(kind, bossRow, bossCol);
+  let boss = makeBoss(kind, bossRow, bossCol, dungeonNumber);
   currentRoom.enemies = [boss];
   if (dungeonNumber === 2) {
-    let helpers = spawnEnemies(currentRoom, playerRow, playerCol).slice(0, 2);
+    let helpers = spawnEnemies(
+      currentRoom, playerRow, playerCol, dungeonNumber).slice(0, 2);
     for (let i = 0; i < helpers.length; i++) {
       currentRoom.enemies.push(helpers[i]);
     }
@@ -358,10 +411,18 @@ function canStandAt(row, col) {
   let left = Math.floor(col - half);
   let right = Math.floor(col + half);
 
-  return isWalkable(currentRoom.tiles, top, left) &&
-    isWalkable(currentRoom.tiles, top, right) &&
-    isWalkable(currentRoom.tiles, bottom, left) &&
-    isWalkable(currentRoom.tiles, bottom, right);
+  return canStandOnRoomTile(top, left) &&
+    canStandOnRoomTile(top, right) &&
+    canStandOnRoomTile(bottom, left) &&
+    canStandOnRoomTile(bottom, right);
+}
+
+function canStandOnRoomTile(row, col) {
+  if (!isWalkable(currentRoom.tiles, row, col)) {
+    return false;
+  }
+  return !isExitLocked(currentRoom) ||
+    currentRoom.tiles[row][col] !== DOOR;
 }
 
 // Regular DOOR tiles change rooms. EXIT tiles go to the town.
@@ -379,6 +440,11 @@ function checkDoors() {
     }
     finishDungeon();
   } else if (tile === DOOR) {
+    if (isExitLocked(currentRoom)) {
+      playerRow = previousPlayerRow;
+      playerCol = previousPlayerCol;
+      return;
+    }
     if (row === 0) {
       goToRoom("up");
     } else if (row === ROOM_ROWS - 1) {
@@ -455,6 +521,12 @@ function checkEnemyPlayerContact() {
       currentRoom.enemies.splice(i, 1);
       //Beating the final boss wins the game
       if (enemy.isBoss && enemy.kind === "archmage") {
+        if (currentRoom.enemyChest &&
+            currentRoom.enemies.some(other => other.health > 0)) {
+          currentRoom.bossDefeated = true;
+          continue;
+        }
+        openCurrentRoomChest();
         finishDungeon();
         return;
       }
@@ -477,9 +549,13 @@ function checkEnemyPlayerContact() {
         clearRoomAttacks();
         return;
       }
+
     }
+  }
 
-
+  openCurrentRoomChest();
+  if (currentRoom.bossDefeated && currentRoom.enemies.length === 0) {
+    finishDungeon();
   }
 }
 
@@ -503,7 +579,7 @@ function goToRoom(directionName) {
     playerCol = 1 + 0.5;
   }
 
-  fillRoomEnemies();
+  enterCurrentRoom();
 
   //First time into the boss room, show who you are up against
   if (currentRoom.isExit && findBoss(currentRoom) && !currentRoom.lairShown) {
@@ -675,7 +751,7 @@ function windowResized() {
 }
 
 function drawEnemyMovement() {
-  let speed = 0.015;
+  let baseSpeed = 0.015;
   let randomness = 0.2;
 
   for (let i = 0; i < currentRoom.enemies.length; i++) {
@@ -706,6 +782,7 @@ function drawEnemyMovement() {
       continue;
     }
 
+    let speed = baseSpeed * (enemy.speedMultiplier || 1);
     let nextRow = enemy.row + (rowDifference / distance) * speed;
     let nextCol = enemy.col + (colDifference / distance) * speed;
 
@@ -725,7 +802,8 @@ function moveBoss(boss) {
 
   if (wanted.spawn) {
     for (let i = 0; i < wanted.spawn.length; i++) {
-      let minion = spawnEnemies(currentRoom, playerRow, playerCol)[0];
+      let minion = spawnEnemies(
+        currentRoom, playerRow, playerCol, dungeonNumber)[0];
       minion.type = wanted.spawn[i];
       currentRoom.enemies.push(minion);
     }
