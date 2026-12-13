@@ -114,6 +114,7 @@ function draw() {
     if (screen === "game" && !developerMenu && !lairIntroOpen) {
       let boltHits = updateBossBolts(currentRoom.tiles, millis(), playerRow, playerCol, PLAYER_SIZE,
         findBoss(currentRoom), hitBossWithFireball);
+      boltHits += updateFirePatches(millis(), playerRow, playerCol, PLAYER_SIZE);
       if (boltHits > 0) {
         hurtPlayer(player, 1, millis());
         if (isPlayerDead(player)) {
@@ -132,6 +133,7 @@ function draw() {
         drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), Boolean(developerMenu));
       }
       drawSpells();
+      drawFirePatches();
       drawBossBolts();
       drawRoomEnemies(currentRoom);
       drawBossEffects(currentRoom);
@@ -461,6 +463,7 @@ function checkDoors() {
 function clearRoomAttacks() {
   clearSpells();
   clearBossBolts();
+  clearFirePatches();
   weaponAttacking = false;
   weaponFrame = 0;
   weaponFrameCount = 0;
@@ -483,10 +486,11 @@ function hitEnemyWithSpell(enemy, spell, now) {
 
 //A fireball the player knocked back has reached the boss
 function hitBossWithFireball(boss, bolt) {
-  let amount = EMBER_RETURN_DAMAGE * bossDamageMultiplier(boss, "fireball", null, bolt.row, bolt.col);
+  let amount = (boss.maxHealth / EMBER_RETURNS_TO_KILL) * bossDamageMultiplier(boss, "fireball", null, bolt.row, bolt.col);
   if (amount === 0) {
     return;
   }
+  boss.returns++;
   damageEnemy(boss, bolt.row, bolt.col, millis(), amount);
   softenBossKnockback(boss);
 }

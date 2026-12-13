@@ -8,7 +8,7 @@ let INTRO_PANELS = [
   { key: "tower", text: "Then one night he found the Heartstone, and the tower did not sleep." },
   { key: "study", text: "He said it would make us stronger. The others believed him. I did not trust the stone." },
   { key: "locks", text: "By morning they were gone. He had turned them into monsters and sealed each one deep in the dungeons." },
-  { key: "door", text: "He left me. Too weak to bother with. The stone did not agree." },
+  { key: "door", text: "He forgot the one who refused it. The stone did not. A piece of it is in me now, and it wants him." },
   { key: "title", text: "" }
 ];
 let INTRO_TYPE_SPEED = 36;     //letters per second

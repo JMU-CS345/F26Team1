@@ -32,10 +32,15 @@ let MINIBOSS_POOL = ["golem", "ember", "wraith"];
 let GOLEM_ARMOR = 0.3;        //Golem takes this much unless it is dazed
 //Ember only really gets hurt by his own fireballs knocked back at him with the sword
 let EMBER_SPELL_DAMAGE = { fire: 0, ice: 1, mind: 0.5 };
-let EMBER_RETURN_DAMAGE = 60;   //One returned fireball
+let EMBER_RETURNS_TO_KILL = 4;  //Returned fireballs it takes, whatever his health is
 let EMBER_THROW_EVERY = 2200;
 let EMBER_WINDUP = 450;
 let EMBER_KEEP_DISTANCE = 4;    //Tiles he tries to stay away from you
+let EMBER_SPEEDUP = 0.2;        //Every return makes the next throw this much faster
+let EMBER_DOUBLE_THROW_HEALTH = 0.5;  //Below this he throws two at once (dungeon 1 only)
+let FIREBALL_TURN = 0.028;      //Radians per frame a fireball can bend toward you
+let FIRE_PATCH_TIME = 3000;     //A dodged fireball burns the floor this long (dungeon 2 and up)
+let FIRE_PATCH_SIZE = 1.1;      //Tiles across
 let BOSS_KNOCKBACK = 0.15;    //Bosses barely move when hit
 
 //Timings in milliseconds
@@ -54,6 +59,7 @@ let ARCHMAGE_CHARGE_EVERY = 4000;
 
 //Bolts the bosses shoot at the player
 let bossBolts = [];
+let firePatches = [];
 let BOLT_SPEED = 0.12;
 let BOLT_SIZE = 0.3;
 let FIREBALL_SPEED = 0.08;      //Slow enough to time a swing
@@ -121,7 +127,9 @@ function makeBoss(kind, row, col, dungeonNumber = 1) {
     phase: 1,
     shielded: false,
     summoned: false,
-    blockedFlashUntil: 0
+    blockedFlashUntil: 0,
+    dungeonNumber: dungeonNumber,
+    returns: 0
   };
 }
 
@@ -217,7 +225,7 @@ function fireBossBolt(boss, playerRow, playerCol, now) {
   }
   if (boss.kind === "ember") {
     kind = "fireball";
-    speed = FIREBALL_SPEED;
+    speed = FIREBALL_SPEED * (1 + boss.returns * EMBER_SPEEDUP);
   }
   bossBolts.push({
     kind: kind,
@@ -226,8 +234,86 @@ function fireBossBolt(boss, playerRow, playerCol, now) {
     rowStep: (dRow / length) * speed,
     colStep: (dCol / length) * speed,
     reflected: false,
+    //Fireballs bend toward you, and burn the floor if you dodge them in a later dungeon
+    homing: kind === "fireball",
+    burns: kind === "fireball" && boss.dungeonNumber >= 2,
     expiresAt: now + 4000
   });
+}
+
+//Ember's throw. One fireball, or two fanned out when he is low in dungeon 1.
+function emberThrow(boss, playerRow, playerCol, now) {
+  fireBossBolt(boss, playerRow, playerCol, now);
+  let low = boss.health <= boss.maxHealth * EMBER_DOUBLE_THROW_HEALTH;
+  if (boss.dungeonNumber === 1 && low) {
+    let first = bossBolts[bossBolts.length - 1];
+    let angle = Math.atan2(first.rowStep, first.colStep) + 0.5;
+    let speed = Math.sqrt(first.rowStep * first.rowStep + first.colStep * first.colStep);
+    bossBolts.push({
+      kind: "fireball",
+      row: boss.row,
+      col: boss.col,
+      rowStep: Math.sin(angle) * speed,
+      colStep: Math.cos(angle) * speed,
+      reflected: false,
+      homing: true,
+      burns: first.burns,
+      expiresAt: now + 4000
+    });
+    //The first one flies straight so the pair is readable
+    first.homing = false;
+  }
+}
+
+//How often ember throws right now. Faster every time you hit him with his own fireball.
+function emberThrowEvery(boss) {
+  return EMBER_THROW_EVERY / (1 + boss.returns * EMBER_SPEEDUP);
+}
+
+//Bends a homing bolt a little toward the player, keeping its speed
+function steerBolt(bolt, playerRow, playerCol) {
+  let speed = Math.sqrt(bolt.rowStep * bolt.rowStep + bolt.colStep * bolt.colStep);
+  if (speed === 0) {
+    return;
+  }
+  let current = Math.atan2(bolt.rowStep, bolt.colStep);
+  let wanted = Math.atan2(playerRow - bolt.row, playerCol - bolt.col);
+  let diff = wanted - current;
+  while (diff > Math.PI) diff -= 2 * Math.PI;
+  while (diff < -Math.PI) diff += 2 * Math.PI;
+  let turn = Math.max(-FIREBALL_TURN, Math.min(FIREBALL_TURN, diff));
+  bolt.rowStep = Math.sin(current + turn) * speed;
+  bolt.colStep = Math.cos(current + turn) * speed;
+}
+
+//A dodged fireball bursts and leaves fire on the floor
+function burstBolt(bolt, now) {
+  if (bolt.burns && !bolt.reflected) {
+    firePatches.push({ row: bolt.row, col: bolt.col, until: now + FIRE_PATCH_TIME });
+  }
+}
+
+//Burns the player if they stand in fire. Returns how many patches they are in.
+function updateFirePatches(now, playerRow, playerCol, playerSize) {
+  let hits = 0;
+  let kept = [];
+  for (let i = 0; i < firePatches.length; i++) {
+    let patch = firePatches[i];
+    if (now >= patch.until) {
+      continue;
+    }
+    let reach = playerSize / 2 + FIRE_PATCH_SIZE / 2;
+    if (Math.abs(patch.row - playerRow) < reach && Math.abs(patch.col - playerCol) < reach) {
+      hits++;
+    }
+    kept.push(patch);
+  }
+  firePatches = kept;
+  return hits;
+}
+
+function clearFirePatches() {
+  firePatches = [];
 }
 
 //Knocks any fireball near the player back at the boss. Returns how many went back.
@@ -267,11 +353,20 @@ function updateBossBolts(tiles, now, playerRow, playerCol, playerSize, boss, onB
   for (let i = 0; i < bossBolts.length; i++) {
     let bolt = bossBolts[i];
     if (now >= bolt.expiresAt) {
+      burstBolt(bolt, now);
       continue;
     }
+    if (bolt.homing && !bolt.reflected) {
+      steerBolt(bolt, playerRow, playerCol);
+    }
+    let lastRow = bolt.row;
+    let lastCol = bolt.col;
     bolt.row += bolt.rowStep;
     bolt.col += bolt.colStep;
     if (!isWalkable(tiles, Math.floor(bolt.row), Math.floor(bolt.col))) {
+      bolt.row = lastRow;
+      bolt.col = lastCol;
+      burstBolt(bolt, now);
       continue;
     }
     if (bolt.reflected) {
@@ -435,8 +530,8 @@ function updateBoss(boss, playerRow, playerCol, now, canStand, otherEnemiesAlive
     if (boss.mode === "windup") {
       if (now >= boss.modeUntil) {
         boss.mode = "walk";
-        fireBossBolt(boss, playerRow, playerCol, now);
-        boss.nextShotAt = now + EMBER_THROW_EVERY;
+        emberThrow(boss, playerRow, playerCol, now);
+        boss.nextShotAt = now + emberThrowEvery(boss);
       }
       return result;
     }

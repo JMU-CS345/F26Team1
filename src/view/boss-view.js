@@ -15,6 +15,28 @@ function loadBossImages() {
   }
 }
 
+//Fire left on the floor by fireballs you did not hit back
+function drawFirePatches() {
+  let size = getTileSize() * FIRE_PATCH_SIZE;
+  push();
+  noStroke();
+  for (let i = 0; i < firePatches.length; i++) {
+    let patch = firePatches[i];
+    let x = tileToPixelX(patch.col);
+    let y = tileToPixelY(patch.row);
+    let left = patch.until - millis();
+    let flicker = 0.85 + 0.15 * Math.sin(millis() / 60 + i);
+    let fade = Math.min(1, left / 600);
+    fill(255, 90, 20, 150 * fade);
+    ellipse(x, y, size * flicker, size * 0.7 * flicker);
+    fill(255, 190, 60, 180 * fade);
+    ellipse(x, y - size * 0.1, size * 0.5 * flicker, size * 0.35 * flicker);
+    fill(255, 240, 150, 200 * fade);
+    ellipse(x, y - size * 0.15, size * 0.2, size * 0.15);
+  }
+  pop();
+}
+
 //Shards and arcane bolts flying at the player
 function drawBossBolts() {
   let size = getTileSize() * BOLT_SIZE;

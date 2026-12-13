@@ -127,6 +127,74 @@ describe("bossDamageMultiplier", function () {
     clearBossBolts();
   });
 
+  it("fireballs bend toward the player but not once they are sent back", function () {
+    clearBossBolts();
+    let d = generateDungeon(9);
+    let tiles = d.rooms[d.startRow][d.startCol].tiles;
+    bossBolts.push({ kind: "fireball", row: 5, col: 2, rowStep: 0, colStep: FIREBALL_SPEED, reflected: false, homing: true, burns: false, expiresAt: 9999 });
+    //Player is above the line of flight, the fireball should start curving up
+    updateBossBolts(tiles, 100, 3, 6, 0.6);
+    expect(bossBolts[0].rowStep).toBeLessThan(0);
+    let speed = Math.sqrt(bossBolts[0].rowStep * bossBolts[0].rowStep + bossBolts[0].colStep * bossBolts[0].colStep);
+    expect(speed).toBeCloseTo(FIREBALL_SPEED, 5);
+    //It cannot turn more than the limit in one frame
+    expect(Math.abs(Math.atan2(bossBolts[0].rowStep, bossBolts[0].colStep))).toBeCloseTo(FIREBALL_TURN, 5);
+    bossBolts[0].reflected = true;
+    let before = bossBolts[0].rowStep;
+    updateBossBolts(tiles, 101, 1, 6, 0.6);
+    expect(bossBolts[0].rowStep).toBe(before);
+    clearBossBolts();
+  });
+
+  it("a dodged fireball burns the floor in dungeon 2 but not in dungeon 1", function () {
+    clearBossBolts();
+    clearFirePatches();
+    let d = generateDungeon(9);
+    let tiles = d.rooms[d.startRow][d.startCol].tiles;
+    let early = makeBoss("ember", 5, 5, 1);
+    fireBossBolt(early, 5, 9, 0);
+    expect(bossBolts[0].burns).toBe(false);
+    updateBossBolts(tiles, 5000, 1, 1, 0.6);
+    expect(firePatches.length).toBe(0);
+    let later = makeBoss("ember", 5, 5, 2);
+    fireBossBolt(later, 5, 9, 0);
+    expect(bossBolts[0].burns).toBe(true);
+    updateBossBolts(tiles, 5000, 1, 1, 0.6);
+    expect(firePatches.length).toBe(1);
+    //Standing in it hurts, and it goes out after a while
+    expect(updateFirePatches(5100, firePatches[0].row, firePatches[0].col, 0.6)).toBe(1);
+    expect(updateFirePatches(5100, 1, 1, 0.6)).toBe(0);
+    expect(updateFirePatches(5000 + FIRE_PATCH_TIME + 1, firePatches[0].row, firePatches[0].col, 0.6)).toBe(0);
+    expect(firePatches.length).toBe(0);
+  });
+
+  it("ember throws faster after every return and doubles up when low in dungeon 1", function () {
+    clearBossBolts();
+    let boss = makeBoss("ember", 5, 5, 1);
+    let fresh = emberThrowEvery(boss);
+    boss.returns = 2;
+    expect(emberThrowEvery(boss)).toBeLessThan(fresh);
+    fireBossBolt(boss, 5, 9, 0);
+    let fast = Math.sqrt(bossBolts[0].rowStep * bossBolts[0].rowStep + bossBolts[0].colStep * bossBolts[0].colStep);
+    expect(fast).toBeGreaterThan(FIREBALL_SPEED);
+    clearBossBolts();
+    emberThrow(boss, 5, 9, 0);
+    expect(bossBolts.length).toBe(1);
+    boss.health = boss.maxHealth * EMBER_DOUBLE_THROW_HEALTH;
+    clearBossBolts();
+    emberThrow(boss, 5, 9, 0);
+    expect(bossBolts.length).toBe(2);
+    expect(bossBolts[0].homing).toBe(false);
+    expect(bossBolts[1].homing).toBe(true);
+    //Dungeon 2 keeps it to one even when low
+    let later = makeBoss("ember", 5, 5, 2);
+    later.health = 1;
+    clearBossBolts();
+    emberThrow(later, 5, 9, 0);
+    expect(bossBolts.length).toBe(1);
+    clearBossBolts();
+  });
+
   it("a sword swing sends a nearby fireball back at ember and it hurts him", function () {
     clearBossBolts();
     let boss = makeBoss("ember", 5, 9);
