@@ -13,9 +13,18 @@ let playerRow = 0;
 let playerCol = 0;
 let playerMage = DEFAULT_MAGE_TYPE;
 let PLAYER_SIZE = 0.6;
-let PLAYER_SPEED = 0.09;
+const PLAYER_SPEED = 0.072 * MOVEMENT_SCALE;
+let godMode = false;
+let runStartedAt = 0;
+let runEndedAt = null;
+const DASH_COOLDOWN = 1500;
+const DASH_DURATION = 160;
+const DASH_DISTANCE = 2.3;
+let dash = null;
+let dashReadyAt = 0;
 let currentWeaponType = STARTER_SWORD;
 let weaponInputPressed = false;
+let waitForSwordRelease = false;
 let weaponWaitUntil = 0;
 let weaponAttacking = false;
 let weaponCanAttack = true;
@@ -34,7 +43,6 @@ let previousPlayerCol = 0;
 
 // Town progression is separate from the map artwork.
 let currentTown = 1;
-let retryDungeon = null;
 let finishedThreeDungeons = false;
 
 // The town portal opens a confirmation before changing dungeons.
@@ -48,7 +56,6 @@ let jellyImage;
 let jellyBackground;
 
 function preload() {
-  loadMageSelectImages();
   loadMageImages();
   loadEnemyImages();
   loadBossImages();
@@ -80,10 +87,9 @@ function draw() {
     drawGameTitle();
     drawStartButton();
   } else if (screen === "mageSelect") {
-    createMageSelectBackGround();
     createMageSelect();
   } else if (screen === "game") {
-    if (!developerMenu && !lairIntroOpen) {
+    if (!inventoryOpen && !developerMenu && !lairIntroOpen) {
       previousPlayerRow = playerRow;
       previousPlayerCol = playerCol;
       movePlayer();
@@ -92,14 +98,21 @@ function draw() {
       // checkDoors() might have switched us into a town.
       if (screen === "game") {
         collectCurrentRoomLootChest();
-        updateSpells(currentRoom, millis(), hitEnemyWithSpell);
+        const pickup = collectNearbyLoot(currentRoom, playerRow, playerCol, progression);
+        if (pickup) itemNotification = { pickup, startedAt: gameMillis() };
+        const now = gameMillis();
+        for (const enemy of currentRoom.enemies) {
+          const burn = tickBurn(enemy, now);
+          if (burn) showHit(enemy, burn, now, "#ff983c");
+        }
+        updateSpells(currentRoom, gameMillis(), hitEnemyWithSpell);
         checkAttackInput();
-        if (!weaponCanAttack && millis() >= weaponWaitUntil) weaponCanAttack = true;
+        if (!weaponCanAttack && gameMillis() >= weaponWaitUntil) weaponCanAttack = true;
         if (weaponCanAttack && weaponInputPressed) {
           weaponCanAttack = false;
           weaponAttacking = true;
-          const rate = progression.effectiveFireRate(currentWeaponType.baseFireRate, currentWeaponType.id);
-          weaponWaitUntil = millis() + 1000 / rate;
+          if (currentWeaponType.id === "scythe") currentWeaponType.hasHealed = false;
+          weaponWaitUntil = gameMillis() + weaponCooldown();
           for (const enemy of currentRoom.enemies) enemy.weaponOverlapping = false;
         }
         if (weaponAttacking) checkWeaponEnemyContact();
@@ -109,40 +122,40 @@ function draw() {
     }
 
     //Boss bolts fly even while the player is safe, they just do not land
-    if (screen === "game" && !developerMenu && !lairIntroOpen) {
-      let boltHits = updateBossBolts(currentRoom.tiles, millis(), playerRow, playerCol, PLAYER_SIZE);
-      if (boltHits > 0) {
-        hurtPlayer(player, 1, millis());
-        if (isPlayerDead(player)) {
-          progression.onDeath();
-          beginGameOver(dungeonNumber);
-          clearRoomAttacks();
-        }
-      }
+    if (screen === "game" && !inventoryOpen && !developerMenu && !lairIntroOpen) {
+      let boltHits = updateBossBolts(currentRoom.tiles, gameMillis(), playerRow, playerCol, PLAYER_SIZE);
+      if (boltHits > 0) takeHit(1);
     }
 
     //Getting hit might have ended the run.
     if (screen === "game") {
+      push();
+      shakeRoom(gameMillis());
       drawRoom(currentRoom, dungeon.theme);
+      drawCollectibles(currentRoom, gameMillis());
       //If attacking is true draw the weapon's attack
       if (weaponAttacking) {
-        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), currentWeaponType, Boolean(developerMenu));
+        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), currentWeaponType,
+          Boolean(developerMenu || inventoryOpen));
       }
       drawSpells();
       drawBossBolts();
       drawRoomEnemies(currentRoom);
       drawBossEffects(currentRoom);
       //The mage blinks while it is safe after a hit
-      if (!isPlayerSafe(player, millis()) || Math.floor(millis() / 100) % 2 === 0) {
+      if (!isPlayerSafe(player, gameMillis()) || Math.floor(gameMillis() / 100) % 2 === 0) {
         drawPlayer(tileToPixelX(playerCol),
-          tileToPixelY(playerRow), playerMage, Boolean(developerMenu));
+          tileToPixelY(playerRow), playerMage, Boolean(developerMenu || inventoryOpen));
       }
+      drawCombatEffects(gameMillis());
+      pop();
+      drawCooldowns(gameMillis());
       drawDungeonLabel(dungeonNumber, dungeon.theme);
       drawPlayerHealth(player);
       drawControlHints();
       drawBossHealthBar(findBoss(currentRoom));
       drawDungeonMinimap(dungeon, currentRoom, playerMage);
-      if (!drawItemNotification(itemNotification, millis())) {
+      if (!drawItemNotification(itemNotification, gameMillis())) {
         itemNotification = null;
       }
       if (lairIntroOpen) {
@@ -161,8 +174,22 @@ function draw() {
     drawGameOverScreen();
   }
 
+  if (backpackVisible() && !inventoryOpen) drawRunTimer();
   if (developerMenu) drawDeveloperMenu();
   if (screen === "game" || screen === "town") drawGoldHud();
+  if (godMode && (screen === "game" || screen === "town")) {
+    push();
+    textAlign(CENTER, CENTER);
+    textStyle(BOLD);
+    stroke("#180e24");
+    strokeWeight(3);
+    fill("#ffda80");
+    textSize(16);
+    text("GOD MODE", width / 2, height - 64);
+    pop();
+  }
+  if (inventoryOpen) drawInventory();
+  if (backpackVisible()) drawBackpack();
 }
 
 // Generate a new random dungeon. The mage type stays the same.
@@ -172,7 +199,7 @@ function startDungeon() {
   weaponCanAttack = true;
   spellWaitUntil = 0;
   itemNotification = null;
-  dungeon = generateDungeon();
+  dungeon = generateDungeon(undefined, dungeonNumber);
   assignGuaranteedMapChest(dungeon);
   currentRoom = dungeon.rooms[dungeon.startRow][dungeon.startCol];
   playerRow = MIDDLE_ROW + 0.5;
@@ -199,7 +226,7 @@ function enterCurrentRoom() {
 function showItemNotification(item) {
   itemNotification = {
     text: "You got " + item + "!",
-    startedAt: millis(),
+    startedAt: gameMillis(),
   };
 }
 
@@ -210,17 +237,19 @@ function collectCurrentRoomLootChest() {
     return false;
   }
 
-  showItemNotification(chest.type === "map" ? "a map" : chest.gold + " gold");
+  if (chest.type === "map") showItemNotification("a map");
+  else showGold(chest.gold, chest.row + 0.5, chest.col + 0.5);
   return true;
 }
 
 function openCurrentRoomChest() {
-  const reward = currentRoom.enemyChest?.reward;
-  if (reward === undefined || !openRoomChest(currentRoom, progression)) {
+  if (!currentRoom.enemyChest) return false;
+  const before = progression.getGold();
+  if (!openRoomChest(currentRoom, progression)) {
     return false;
   }
 
-  showItemNotification(reward + " gold");
+  showGold(progression.getGold() - before, MIDDLE_ROW + 0.5, MIDDLE_COL + 0.5);
   return true;
 }
 
@@ -265,6 +294,7 @@ function finishDungeon() {
 
   if (dungeonNumber >= 3) {
     finishedThreeDungeons = true;
+    runEndedAt = gameMillis();
     beginVictory();
     return;
   }
@@ -287,7 +317,7 @@ function useTownPortal(skipDistanceCheck) {
   }
 
   let nextDungeon = getNextDungeonFromTown(currentTown,
-    finishedThreeDungeons, retryDungeon);
+    finishedThreeDungeons);
   if (nextDungeon === null) {
     return;
   }
@@ -326,7 +356,7 @@ function confirmTownPortal() {
   }
 
   let nextDungeon = getNextDungeonFromTown(currentTown,
-    finishedThreeDungeons, retryDungeon);
+    finishedThreeDungeons);
   portalConfirmationOpen = false;
   portalNeedsExit = false;
 
@@ -335,7 +365,6 @@ function confirmTownPortal() {
   }
 
   dungeonNumber = nextDungeon;
-  retryDungeon = null;
   startDungeon();
   screen = "game";
 }
@@ -352,15 +381,19 @@ function restartMageQuest() {
 }
 
 function beginDungeonOne() {
+  runStartedAt = gameMillis();
+  runEndedAt = null;
+  dashReadyAt = 0;
+  godMode = false;
   progression.buySpell(STARTER_SPELLS[playerMage]);
   progression.buyWeapon(STARTER_SWORD);
+  currentWeaponType = STARTER_SWORD;
   player = makePlayer();
   applyHealthUpgrade(player, progression);
   shop = null;
   shopNeedsExit = null;
   dungeonNumber = 1;
   currentTown = 1;
-  retryDungeon = null;
   finishedThreeDungeons = false;
   portalConfirmationOpen = false;
   portalNeedsExit = false;
@@ -368,26 +401,58 @@ function beginDungeonOne() {
   screen = "game";
 }
 
-function respawnInTown() {
-  retryDungeon = dungeonNumber;
-  restorePlayerHealth(player);
-  player.hurtUntil = 0;
-  enterTown(getTownAfterDeath(retryDungeon));
+function weaponCooldown() {
+  return 1000 / progression.effectiveFireRate(currentWeaponType.baseFireRate, currentWeaponType.id);
 }
 
-// Move in dungeon tile coordinates. Wall collision is unchanged.
+function movementInput() {
+  let dx = 0;
+  let dy = 0;
+  if (keyIsDown(65) || keyIsDown(LEFT_ARROW)) dx--;
+  if (keyIsDown(68) || keyIsDown(RIGHT_ARROW)) dx++;
+  if (keyIsDown(87) || keyIsDown(UP_ARROW)) dy--;
+  if (keyIsDown(83) || keyIsDown(DOWN_ARROW)) dy++;
+  return { dx, dy };
+}
+
+function startDash() {
+  const now = gameMillis();
+  if (now < dashReadyAt) return;
+  let { dx, dy } = movementInput();
+  if (screen === "game") {
+    if (!canStandAt(playerRow, playerCol + dx * PLAYER_SPEED)) dx = 0;
+    if (!canStandAt(playerRow + dy * PLAYER_SPEED, playerCol)) dy = 0;
+  } else {
+    if (!canWalkInTown(townMap, townPlayer.x + dx, townPlayer.y)) dx = 0;
+    if (!canWalkInTown(townMap, townPlayer.x, townPlayer.y + dy)) dy = 0;
+  }
+  const length = Math.hypot(dx, dy);
+  if (!length) return;
+  dash = { dx: dx / length, dy: dy / length, until: now + DASH_DURATION, distance: 0 };
+  dashReadyAt = now + DASH_COOLDOWN;
+}
+
 function movePlayer() {
-  let newRow = playerRow;
-  let newCol = playerCol;
+  if (dash) {
+    // Travel the same distance at any refresh rate, checking walls along the way.
+    const remaining = Math.max(0, dash.until - gameMillis());
+    const distance = DASH_DISTANCE * (1 - remaining / DASH_DURATION);
+    while (dash.distance < distance) {
+      const step = Math.min(0.15, distance - dash.distance);
+      movePlayerStep(dash.dx * step, dash.dy * step);
+      dash.distance += step;
+    }
+    if (!remaining) dash = null;
+    return;
+  }
+  const { dx, dy } = movementInput();
   const speed = PLAYER_SPEED * progression.playerMultiplier("speed");
+  movePlayerStep(dx * speed, dy * speed);
+}
 
-  if (keyIsDown(87) || keyIsDown(UP_ARROW)) newRow -= speed;
-  if (keyIsDown(83) || keyIsDown(DOWN_ARROW)) newRow += speed;
-  if (keyIsDown(65) || keyIsDown(LEFT_ARROW)) newCol -= speed;
-  if (keyIsDown(68) || keyIsDown(RIGHT_ARROW)) newCol += speed;
-
-  if (canStandAt(newRow, playerCol)) playerRow = newRow;
-  if (canStandAt(playerRow, newCol)) playerCol = newCol;
+function movePlayerStep(dx, dy) {
+  if (canStandAt(playerRow + dy, playerCol)) playerRow += dy;
+  if (canStandAt(playerRow, playerCol + dx)) playerCol += dx;
 }
 
 function canStandAt(row, col) {
@@ -411,7 +476,7 @@ function canStandOnRoomTile(row, col) {
     currentRoom.tiles[row][col] !== DOOR;
 }
 
-// Regular DOOR tiles change rooms. EXIT tiles go to the town.
+// Entering the unlocked exit completes the dungeon, including the final one.
 function checkDoors() {
   let row = Math.floor(playerRow);
   let col = Math.floor(playerCol);
@@ -445,6 +510,9 @@ function checkDoors() {
 }
 
 function clearRoomAttacks() {
+  dash = null;
+  combatEffects = [];
+  shakeUntil = 0;
   clearSpells();
   clearBossBolts();
   weaponAttacking = false;
@@ -453,18 +521,25 @@ function clearRoomAttacks() {
 }
 
 function hitEnemyWithSpell(enemy, spell, now) {
-  let amount = spell.baseDamage;
-  if (enemy.isBoss) {
-    amount *= bossDamageMultiplier(enemy, "spell", spell.type, spell.row, spell.col);
+  applyPlayerHit(enemy, spell.baseDamage, "spell", spell.type, spell.row, spell.col, now);
+}
+
+function applyPlayerHit(enemy, amount, source, element, row, col, now) {
+  if (godMode) {
+    amount = enemy.health;
+  } else if (enemy.isBoss) {
+    amount *= bossDamageMultiplier(enemy, source, element, row, col);
     if (amount === 0) {
       enemy.blockedFlashUntil = now + 400;
-      return;
+      return false;
     }
   }
-  damageEnemy(enemy, spell.row, spell.col, now, amount);
-  if (enemy.isBoss) {
-    softenBossKnockback(enemy);
-  }
+  damageEnemy(enemy, row, col, now, amount);
+  showHit(enemy, amount, now);
+  applyMagePassive(enemy, playerMage, now, amount);
+  if (amount >= 45) shakeUntil = now + 100;
+  if (enemy.isBoss) softenBossKnockback(enemy);
+  return true;
 }
 
 //Check if each enemy is being hit by the weapon.
@@ -474,23 +549,25 @@ function checkWeaponEnemyContact() {
     if (enemy.health > 0 && !enemy.weaponOverlapping &&
         isEnemyOverlappingWeapon(enemy, playerCol, playerRow, currentWeaponType.id)) {
       enemy.weaponOverlapping = true;
-      let amount = progression.effectiveDamage(currentWeaponType.baseDamage, currentWeaponType.id);
-      if (enemy.isBoss) {
-        amount *= bossDamageMultiplier(enemy, "sword", null, playerRow, playerCol);
-        if (amount === 0) {
-          enemy.blockedFlashUntil = millis() + 400;
-          continue;
-        }
-      }
-      damageEnemy(enemy, playerRow, playerCol, millis(), amount);
-      if (enemy.isBoss) {
-        softenBossKnockback(enemy);
-      }
-      if (currentWeaponType.id === "scythe" && !currentWeaponType.hasHealed) {
+      const amount = progression.effectiveDamage(currentWeaponType.baseDamage, currentWeaponType.id);
+      const landed = applyPlayerHit(enemy, amount, currentWeaponType.id, null, playerRow, playerCol, gameMillis());
+      if (landed && currentWeaponType.id === "scythe" && !currentWeaponType.hasHealed) {
         healPlayer(player, 1);
         currentWeaponType.hasHealed = true;
       }
     }
+  }
+}
+
+function takeHit(amount) {
+  const now = gameMillis();
+  if (godMode || dash || !hurtPlayer(player, amount, now)) return;
+  shakeUntil = now + 150;
+  if (isPlayerDead(player)) {
+    runEndedAt = now;
+    progression.onDeath();
+    beginGameOver(dungeonNumber);
+    clearRoomAttacks();
   }
 }
 
@@ -499,19 +576,14 @@ function checkEnemyPlayerContact() {
     let enemy = currentRoom.enemies[i];
     if (enemy.health <= 0) {
       currentRoom.enemies.splice(i, 1);
-      //Beating the final boss wins the game
-      if (enemy.isBoss && enemy.kind === "archmage") {
-        if (currentRoom.enemyChest &&
-            currentRoom.enemies.some(other => other.health > 0)) {
-          currentRoom.bossDefeated = true;
-          continue;
-        }
-        openCurrentRoomChest();
-        finishDungeon();
-        return;
-      }
+      const before = progression.getGold();
+      progression.rewardDefeat(enemy, dungeonNumber);
+      showGold(progression.getGold() - before, enemy.row, enemy.col);
+      if (enemy.isBoss) shakeUntil = gameMillis() + 180;
+      if (enemy.isBoss && enemy.kind === "archmage") clearBossBolts();
       continue;
     }
+    if (enemy.stunnedUntil > gameMillis()) continue;
     //You cannot touch the wraith while it is faded out
     if (enemy.isBoss && enemy.kind === "wraith" && isBossInvulnerable(enemy)) {
       continue;
@@ -521,22 +593,12 @@ function checkEnemyPlayerContact() {
 
     //Touching an enemy takes hearts, but only once per cooldown
     if (overlapping) {
-      const damage = getEnemyDamage(enemy.type) / progression.playerMultiplier("defense");
-      hurtPlayer(player, damage, millis());
-      if (isPlayerDead(player)) {
-        progression.onDeath();
-        beginGameOver(dungeonNumber);
-        clearRoomAttacks();
-        return;
-      }
-
+      takeHit(getEnemyDamage(enemy.type) / progression.playerMultiplier("defense"));
+      if (screen !== "game") return;
     }
   }
 
   openCurrentRoomChest();
-  if (currentRoom.bossDefeated && currentRoom.enemies.length === 0) {
-    finishDungeon();
-  }
 }
 
 // Enter the room on the other side of a dungeon door.
@@ -569,11 +631,21 @@ function goToRoom(directionName) {
 }
 
 function checkAttackInput() {
-  if (keyIsDown(69)) weaponInputPressed = true;
-  else weaponInputPressed = false;
+  const pressed = keyIsDown(69);
+  if (!pressed) waitForSwordRelease = false;
+  weaponInputPressed = pressed && !waitForSwordRelease;
 }
 
 function mouseClicked() {
+  if (mouseButton !== LEFT) return;
+  if (backpackVisible() && overBackpack()) {
+    toggleInventory();
+    return;
+  }
+  if (inventoryOpen) {
+    clickInterface(inventoryFrame);
+    return;
+  }
   if (developerMenu) {
     clickInterface(developerMenu.frame);
     return;
@@ -597,9 +669,9 @@ function mouseClicked() {
     return;
   }
 
-  if (screen === "game" && millis() > spellWaitUntil) {
-    createSpell();
-    spellWaitUntil = millis() + 600
+  if (screen === "game" && gameMillis() >= spellWaitUntil) {
+    const angle = getMouseAngleRadians(tileToPixelX(playerCol), tileToPixelY(playerRow));
+    spellWaitUntil = castSpell(progression.equippedSpell, playerRow, playerCol, angle, gameMillis());
   }
 
   if (screen === "playAgain") {
@@ -611,7 +683,7 @@ function mouseClicked() {
 
   if (screen === "gameOver") {
     if (clickedGameOverButton(mouseX, mouseY)) {
-      respawnInTown();
+      beginDungeonOne();
     }
     return;
   }
@@ -619,13 +691,8 @@ function mouseClicked() {
   if (screen === "start" && mouseOverButton()) {
     screen = "mageSelect";
   } else if (screen === "mageSelect") {
-    if (mouseOverFireSelectButton()) {
-      mageSelectButtonPressed("fire");
-    } else if (mouseOverIceSelectButton()) {
-      mageSelectButtonPressed("ice");
-    } else if (mouseOverMindSelectButton()) {
-      mageSelectButtonPressed("mind");
-    }
+    const mage = hoveredMage();
+    if (mage) mageSelectButtonPressed(mage);
   }
 }
 
@@ -635,6 +702,10 @@ function mageSelectButtonPressed(mage) {
 }
 
 function keyPressed(event) {
+  if (inventoryOpen) {
+    if (keyCode === ESCAPE) toggleInventory();
+    return false;
+  }
   if (developerMenu) {
     if (keyCode === ESCAPE) closeDeveloperMenu();
     return false;
@@ -650,6 +721,16 @@ function keyPressed(event) {
     } else if (keyCode === ESCAPE) {
       cancelTownPortal();
     }
+    return false;
+  }
+
+  if (keyCode === 32 && (screen === "game" || screen === "town")) {
+    if (!event?.repeat && !lairIntroOpen) startDash();
+    return false;
+  }
+
+  if ((screen === "game" || screen === "town") && (key === "l" || key === "L")) {
+    if (!event?.repeat) godMode = !godMode;
     return false;
   }
 
@@ -670,9 +751,8 @@ function keyPressed(event) {
     return false;
   }
 
-  // Enter also returns the defeated mage to their respawn village.
   if (screen === "gameOver" && keyCode === ENTER) {
-    respawnInTown();
+    beginDungeonOne();
     return false;
   }
 
@@ -691,6 +771,7 @@ function keyPressed(event) {
 }
 
 function mouseWheel(event) {
+  if (inventoryOpen) return scrollInventory(event);
   if (shop) return scrollShop(event);
 }
 
@@ -699,21 +780,22 @@ function windowResized() {
 }
 
 function drawEnemyMovement() {
-  let baseSpeed = 0.015;
+  const baseSpeed = 0.015 * MOVEMENT_SCALE;
   let randomness = 0.2;
 
   for (let i = 0; i < currentRoom.enemies.length; i++) {
     let enemy = currentRoom.enemies[i];
 
+    if (enemy.health <= 0 || enemy.stunnedUntil > gameMillis()) continue;
     if (enemy.isBoss) {
       moveBoss(enemy);
       continue;
     }
 
-    if (enemy.knockbackUntil > millis()) {
+    if (enemy.knockbackUntil > gameMillis()) {
       moveEnemy(enemy,
-        enemy.row + enemy.knockbackRow * 0.05,
-        enemy.col + enemy.knockbackCol * 0.05);
+        enemy.row + enemy.knockbackRow * 0.05 * MOVEMENT_SCALE,
+        enemy.col + enemy.knockbackCol * 0.05 * MOVEMENT_SCALE);
       continue;
     }
 
@@ -730,7 +812,7 @@ function drawEnemyMovement() {
       continue;
     }
 
-    let speed = baseSpeed * (enemy.speedMultiplier || 1);
+    let speed = baseSpeed * (enemy.speedMultiplier || 1) * (enemy.chilledUntil > gameMillis() ? 0.6 : 1);
     let nextRow = enemy.row + (rowDifference / distance) * speed;
     let nextCol = enemy.col + (colDifference / distance) * speed;
 
@@ -746,7 +828,7 @@ function moveBoss(boss) {
       others++;
     }
   }
-  let wanted = updateBoss(boss, playerRow, playerCol, millis(), canStandAt, others, Math.random());
+  let wanted = updateBoss(boss, playerRow, playerCol, gameMillis(), canStandAt, others, Math.random());
 
   if (wanted.spawn) {
     for (let i = 0; i < wanted.spawn.length; i++) {
@@ -760,13 +842,17 @@ function moveBoss(boss) {
   if (wanted.row === null) {
     return;
   }
+  if (boss.chilledUntil > gameMillis()) {
+    wanted.row = boss.row + (wanted.row - boss.row) * 0.6;
+    wanted.col = boss.col + (wanted.col - boss.col) * 0.6;
+  }
   //A charging boss does not slide along walls, it slams into them and gets dazed
   if (boss.mode === "charge") {
     if (canStandAt(wanted.row, wanted.col)) {
       boss.row = wanted.row;
       boss.col = wanted.col;
     } else {
-      bossHitWall(boss, millis());
+      bossHitWall(boss, gameMillis());
     }
     return;
   }

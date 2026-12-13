@@ -2,7 +2,7 @@
 // Town 1 and Town 2 use separate Tiled maps and sprite folders.
 
 const TOWN_ZOOM = 1.6; // Slightly zoomed out in both towns
-const TOWN_SPEED = 162; // Town pixels per second
+const TOWN_SPEED = 130 * MOVEMENT_SCALE; // Town pixels per second
 
 // The two towns use different artwork but the same movement and portal code.
 const TOWN_FILES = {
@@ -157,20 +157,15 @@ function resetTownPlayer() {
 }
 
 function moveTownPlayer() {
-  let dx = 0;
-  let dy = 0;
-
-  if (keyIsDown(65) || keyIsDown(LEFT_ARROW)) dx--;
-  if (keyIsDown(68) || keyIsDown(RIGHT_ARROW)) dx++;
-  if (keyIsDown(87) || keyIsDown(UP_ARROW)) dy--;
-  if (keyIsDown(83) || keyIsDown(DOWN_ARROW)) dy++;
+  if (dash && gameMillis() >= dash.until) dash = null;
+  let { dx, dy } = dash ?? movementInput();
 
   if (dx === 0 && dy === 0) {
     return;
   }
 
   let length = Math.hypot(dx, dy);
-  let amount = TOWN_SPEED * progression.playerMultiplier("speed") *
+  let amount = TOWN_SPEED * (dash ? 4 : progression.playerMultiplier("speed")) *
     Math.min(deltaTime, 50) / 1000;
   dx = dx / length * amount;
   dy = dy / length * amount;
@@ -231,7 +226,7 @@ function drawTownMage() {
   let playerHeight = frameHeight * MAGE_SCALE;
 
   drawPlayer(townPlayer.x, townPlayer.y - playerHeight / 2, playerMage,
-    Boolean(shop || developerMenu));
+    Boolean(inventoryOpen || shop || developerMenu));
 }
 
 function drawTown() {
@@ -239,7 +234,7 @@ function drawTown() {
     return;
   }
 
-  if (!portalConfirmationOpen && !shop && !developerMenu) {
+  if (!inventoryOpen && !portalConfirmationOpen && !shop && !developerMenu) {
     moveTownPlayer();
     checkTownShopEntry();
     if (!shop) checkTownPortalEntry();

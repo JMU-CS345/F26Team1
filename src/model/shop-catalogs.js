@@ -3,7 +3,10 @@ const PLAYER_UPGRADE_PRICES = [100, 150, 225, 340, 510, 765, 1150, 1725, 2590, 3
 const PLAYER_UPGRADE_CAPS = { 1: 5, 2: PLAYER_UPGRADE_PRICES.length };
 const PLAYER_UPGRADES = {
   health: { name: "Maximum Health", description: "Increases your maximum hearts.", step: 0.20 },
-  damage: { name: "Damage", description: "Increases weapon damage.", step: 0.10 },
+  coins: {
+    name: "Coin Multiplier", description: "More gold from enemies and chests.",
+    step: 1, prices: [100, 300, 600, 1000, 1500]
+  },
   defense: { name: "Defense", description: "Reduces incoming damage.", step: 0.10 },
   speed: { name: "Movement Speed", description: "Move faster in towns and dungeons.", step: 0.05 }
 };
@@ -11,21 +14,40 @@ const PLAYER_UPGRADES = {
 // Provisional weapon balancing. Each weapon tracks these levels independently.
 const WEAPON_UPGRADE_PRICES = [100, 150, 225, 340, 510];
 const WEAPON_UPGRADES = {
-  damage: { name: "Weapon Damage", step: 0.10 },
+  damage: { name: "Weapon Damage", step: 0.20 },
   fireRate: { name: "Weapon Hit Rate", step: 0.10 }
 };
 
-const STARTER_SPELLS = Object.fromEntries(Object.keys(MAGE_TYPES).map(mage => [
-  mage, {
-    id: `${mage}-bolt`,
-    name: `${mage[0].toUpperCase()}${mage.slice(1)} Bolt`,
-    description: "A single-target projectile.",
-    mage,
-    baseDamage: 10,
-    price: 0,
-    icon: `assets/shops/spells/${mage}-spell.png`
-  }
-]));
+const ORB_COOLDOWN = 600;
+// Names and icon basenames follow the mage order below. Size is relative to the Orb.
+const SPELL_MAGES = ["fire", "ice", "mind"];
+const SPELL_TIERS = [
+  { id: "bolt", price: 0, baseDamage: 10, count: 1, size: 1, cooldown: 1,
+    description: "Single orb", names: ["Fire Orb", "Ice Orb", "Psychic Orb"],
+    icons: ["fire-spell", "ice-spell", "mind-spell"] },
+  { id: "volley", price: 400, baseDamage: 15, count: 3, size: 0.32,
+    spacing: 0.22, cooldown: 1.5, description: "Three parallel orbs",
+    names: ["Flame Volley", "Frost Volley", "Psychic Volley"],
+    icons: ["flame-volley", "frost-volley", "mind-volley"] },
+  { id: "blast", price: 1200, baseDamage: 75, count: 1, size: 2.4,
+    piercing: true, cooldown: 1.8, description: "Piercing orb",
+    names: ["Inferno Blast", "Glacial Blast", "Psychic Blast"],
+    icons: ["inferno-blast", "glacial-blast", "psychic-blast"] }
+];
+
+const SPELL_CATALOG = SPELL_MAGES.flatMap((mage, i) =>
+  SPELL_TIERS.map(({ names, icons, ...tier }) => ({
+    ...tier, id: `${mage}-${tier.id}`, mage, name: names[i],
+    icon: `assets/shops/spells/${icons[i]}.png`,
+    cooldownMs: ORB_COOLDOWN * tier.cooldown
+  })));
+
+const STARTER_SPELLS = Object.fromEntries(SPELL_CATALOG
+  .filter(spell => spell.id === `${spell.mage}-bolt`).map(spell => [spell.mage, spell]));
+
+function availableSpells(mage) {
+  return SPELL_CATALOG.filter(spell => spell.mage === mage);
+}
 
 const STARTER_SWORD = {
   id: "sword",
@@ -45,17 +67,8 @@ const VAMPIRIC_SCYTHE = {
   baseFireRate: 0.143,
   hasHealed: false,
   price: 200,
-}
-
-// Spells: { id, name, description, price, icon?, repeatable? }
-// Weapons: { id, name, description, price, baseDamage, baseFireRate, icon? }
-// IDs identify the same unlock across towns.
-// Future spell unlocks should cost less than weapons. Price the next weapon above
-// the total cost of fully upgrading the current one across both upgrade tracks.
-const SHOP_CATALOGS = {
-  1: { spells: Object.values(STARTER_SPELLS), weapons: [STARTER_SWORD] },
-  2: { spells: Object.values(STARTER_SPELLS), weapons: [STARTER_SWORD] }
+  icon: "assets/shops/weapons/vampiric-scythe.png"
 };
 
-// Item definitions keyed by ID: { name, description, sellPrice, permanent, sellable, icon? }
-const LOOT_CATALOG = {};
+// Both towns stock every weapon in this list.
+const WEAPON_CATALOG = [STARTER_SWORD, VAMPIRIC_SCYTHE];

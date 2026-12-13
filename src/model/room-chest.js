@@ -19,7 +19,7 @@ function openRoomChest(room, progression) {
     return false;
   }
 
-  if (!progression.addGold(room.enemyChest.reward)) {
+  if (!progression.earnGold(room.enemyChest.reward)) {
     return false;
   }
   delete room.enemyChest;
@@ -36,7 +36,7 @@ function chestTileHasDecoration(room, row, col) {
 
 function chestTileIsAvailable(room, row, col, playerRow, playerCol) {
   if (room.tiles[row][col] !== FLOOR || isInDoorLane(row, col) ||
-      chestTileHasDecoration(room, row, col)) {
+      lootAt(room, row, col) || chestTileHasDecoration(room, row, col)) {
     return false;
   }
 
@@ -120,9 +120,10 @@ function collectRoomLootChest(room, playerRow, playerCol, dungeon,
   if (chest.type === "map") {
     dungeon.mapRevealed = true;
   } else {
-    const gold = (50 + Math.floor(goldRoll * 51)) *
+    const base = (50 + Math.floor(goldRoll * 51)) *
       Math.min(3, Math.max(1, dungeonNumber));
-    if (!progression.addGold(gold)) {
+    const gold = progression.earnGold(base);
+    if (!gold) {
       return false;
     }
     chest.gold = gold;

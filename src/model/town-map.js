@@ -145,16 +145,10 @@ function getTownAfterDungeon(number) {
   return 2;
 }
 
-/** Choose the respawn village for a failed dungeon attempt. */
-function getTownAfterDeath(dungeonNumber) {
-  return dungeonNumber <= 2 ? 1 : 2;
-}
-
-function getNextDungeonFromTown(townNumber, completedThree, retryDungeon = null) {
+function getNextDungeonFromTown(townNumber, completedThree) {
   if (completedThree) {
     return null;
   }
-  if (retryDungeon !== null) return retryDungeon;
   if (townNumber === 1) {
     return 2;
   }

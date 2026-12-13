@@ -31,8 +31,7 @@ function preloadShops() {
   for (const path of paths) {
     shopImages.set(path, loadImage(`assets/shops/${path}.png`));
   }
-  const catalogs = Object.values(SHOP_CATALOGS).flatMap(town => [...town.spells, ...town.weapons]);
-  for (const { icon } of [...catalogs, ...Object.values(LOOT_CATALOG)]) {
+  for (const { icon } of [...SPELL_CATALOG, ...WEAPON_CATALOG, ...Object.values(LOOT_CATALOG)]) {
     if (icon && !shopImages.has(icon)) shopImages.set(icon, loadImage(icon));
   }
 }

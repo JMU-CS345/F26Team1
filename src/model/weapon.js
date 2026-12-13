@@ -51,35 +51,19 @@ function betweenWeaponAnglesCheck(startAngle, endAngle, topLeft, topRight, botto
     }
 }
 
+// The scythe collision check advances through these eight sectors of its sweep.
+const SCYTHE_SECTORS = [
+  [0, 1.5], [0, 2], [0.5, 2.5], [1, 3],
+  [2, 4], [2.5, 4.5], [3, 5], [3.5, 5]
+];
+
 //checks if a Scythe attack is hitting an enemy, works the same way as the sword attack so explanation is there
 function checkScytheWeaponAttack(playerCol, playerRow, enemyHitboxSize, hitbox, enemyCol, enemyRow) {
     let attackSize = 2 + enemyHitboxSize;
     let angle = getMouseAngleRadians(tileToPixelX(playerCol), tileToPixelY(playerRow)) - QUARTER_PI * 2.5; //left most angle
-    let startAngle = ((angle % TWO_PI) + TWO_PI) % TWO_PI;
-    let endAngle = (((angle + 1.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-
-    // this section is for the the way the attack will sweep instead of hit the whole arc at once. 
-    if (weaponFrame === 1) {
-        endAngle = (((angle + 2 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-    } else if (weaponFrame === 2) {
-        startAngle = (((angle + 0.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-        endAngle = (((angle + 2.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-    } else if (weaponFrame === 3) {
-        startAngle = (((angle + 1 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-        endAngle = (((angle + 3 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-    } else if (weaponFrame === 4) {
-        startAngle = (((angle + 2 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-        endAngle = (((angle + 4 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-    } else if (weaponFrame === 5) {
-        startAngle = (((angle + 2.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-        endAngle = (((angle + 4.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-    } else if (weaponFrame === 6) {
-        startAngle = (((angle + 3 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-        endAngle = (((angle + 5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-    } else if (weaponFrame === 7) {
-        startAngle = (((angle + 3.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-        endAngle = (((angle + 5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
-    }
+    const [start, end] = SCYTHE_SECTORS[weaponFrame];
+    const startAngle = ((angle + start * QUARTER_PI) % TWO_PI + TWO_PI) % TWO_PI;
+    const endAngle = ((angle + end * QUARTER_PI) % TWO_PI + TWO_PI) % TWO_PI;
 
     let topLeft = getAngleBetweenPoints(playerCol, playerRow, enemyCol - enemyHitboxSize, enemyRow - enemyHitboxSize); //angle between player and top left corner
     topLeft = ((topLeft % TWO_PI) + TWO_PI) % TWO_PI;

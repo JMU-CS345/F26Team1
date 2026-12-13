@@ -96,6 +96,18 @@ describe("room chests", function () {
     }
   });
 
+  it("multiplies both chest payouts and records the displayed loot amount", () => {
+    const progress = new Progression();
+    progress.setGold(100);
+    expect(progress.upgradePlayer("coins", 2)).toBeTrue();
+    expect(openRoomChest({ enemyChest: { reward: 200 } }, progress)).toBeTrue();
+    expect(progress.getGold()).toBe(400);
+    const room = { lootChest: { type: "gold", state: "closed", row: 3, col: 4 } };
+    expect(collectRoomLootChest(room, 3.5, 4.5, {}, 1, progress, 0)).toBeTrue();
+    expect(room.lootChest.gold).toBe(100);
+    expect(progress.getGold()).toBe(500);
+  });
+
   it("reveals the full map when the map chest is collected", function () {
     let progression = new Progression();
     let dungeon = { mapRevealed: false };

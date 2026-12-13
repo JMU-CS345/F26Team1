@@ -111,35 +111,153 @@ function drawRoom(room, theme) {
         }
         noStroke();
       }
-
-      //The exit is a dark doorway with a gold frame.
-      //While the room is locked it is shut with bars across it.
-      if (tile === EXIT) {
-        let locked = isExitLocked(room);
-        fill(20, 15, 25);
-        rect(x + size * 0.2, y + size * 0.1, size * 0.6, size * 0.8);
-        if (locked) {
-          stroke(120, 110, 100);
-          strokeWeight(3);
-          for (let i = 1; i <= 3; i++) {
-            let barX = x + size * 0.2 + size * 0.15 * i;
-            line(barX, y + size * 0.1, barX, y + size * 0.9);
-          }
-          stroke(140, 120, 60);
-        } else {
-          stroke(230, 190, 70);
-        }
-        strokeWeight(3);
-        noFill();
-        rect(x + size * 0.2, y + size * 0.1, size * 0.6, size * 0.8);
-        noStroke();
-      }
     }
   }
 
   drawRoomDecor(room, theme);
+  if (room.isExit) drawDungeonPortal(isExitLocked(room));
   drawRoomChest(room);
   pop();
+}
+
+// Draw after the floor so the arch can rise above the walkable exit tile.
+let portalArt;
+let portalFrame = -1;
+
+function drawDungeonPortal(locked) {
+  const tile = getTileSize();
+  const x = tileToPixelX(MIDDLE_COL + 0.5);
+  const y = tileToPixelY(MIDDLE_ROW + 0.5);
+  const time = gameMillis() / 1000;
+  const frame = locked ? -2 : Math.floor(time * 16);
+  if (!portalArt) {
+    portalArt = createGraphics(48, 56);
+    portalArt.pixelDensity(1);
+    portalArt.noStroke();
+  }
+  if (portalFrame !== frame) {
+    paintPortal(portalArt, locked, time);
+    portalFrame = frame;
+  }
+
+  push();
+  translate(x, y);
+  noStroke();
+  fill(16, 9, 28, 96);
+  ellipse(0, tile * 0.39, tile * 1.48, tile * 0.36);
+  if (!locked) {
+    const glow = drawingContext.createRadialGradient(0, 0, 0, 0, 0, tile * 1.12);
+    glow.addColorStop(0, "#73ffffaa");
+    glow.addColorStop(0.5, "#398bff66");
+    glow.addColorStop(1, "#335aff00");
+    drawingContext.fillStyle = glow;
+    drawingContext.fillRect(-tile * 1.2, -tile * 1.2, tile * 2.4, tile * 2.4);
+  }
+  imageMode(CORNER);
+  const unit = tile / 32;
+  image(portalArt, -24 * unit, -39 * unit, 48 * unit, 56 * unit);
+  pop();
+}
+
+function paintPortal(g, locked, time) {
+  g.clear();
+  const ink = "#19152c";
+  const stone = "#564965";
+  const edge = "#a99ab0";
+  const gold = "#d58b39";
+  const light = locked ? "#ff7447" : "#92ffff";
+  function block(x, y, w, h, color) {
+    g.fill(color);
+    g.rect(x, y, w, h);
+  }
+
+  // The stepped silhouette and individual stones share the dungeon's pixel grid.
+  for (let y = 4; y < 46; y++) {
+    const dy = Math.max(0, 23 - y);
+    const half = Math.round(Math.sqrt(19 * 19 - dy * dy));
+    block(24 - half, y, half * 2, 1, ink);
+  }
+  for (let i = 0; i < 9; i++) {
+    const angle = (i + 0.5) * Math.PI / 9;
+    const x = Math.round(24 - 16 * Math.cos(angle));
+    const y = Math.round(23 - 16 * Math.sin(angle));
+    block(x - 4, y - 4, 8, 8, ink);
+    block(x - 3, y - 3, 6, 6, stone);
+    block(x - 3, y - 3, 6, 1, edge);
+    block(x - 3, y - 2, 1, 4, "#80718f");
+  }
+
+  // Sample the swirl on the same pixel grid as the masonry.
+  const blues = ["#18104c", "#232079", "#2334ae", "#1855dc", "#148fee", "#51dfff", "#c2ffff"];
+  for (let y = 10; y <= 44; y++) {
+    for (let x = 10; x < 38; x++) {
+      const dx = x - 23.5;
+      const dy = y - 24;
+      const arch = Math.hypot(dx, Math.min(0, dy));
+      if (arch > 14) continue;
+      let color = "#241d37";
+      if (arch > 13) color = gold;
+      else if (arch > 12) color = ink;
+      else if (!locked) {
+        const radius = Math.hypot(dx, (y - 29) * 0.75);
+        const turn = Math.atan2((y - 29) * 0.75, dx) + radius * 0.56 - time * 2.6;
+        const intensity = 2.8 + 1.7 * Math.cos(turn * 2) + 0.9 * Math.sin(turn * 3)
+          + Math.max(0, 4 - radius) - radius * 0.09;
+        color = arch > 11 ? light : blues[Math.max(0, Math.min(6, Math.round(intensity)))];
+      }
+      block(x, y, 1, 1, color);
+    }
+  }
+
+  for (const x of [4, 36]) {
+    for (let y = 23; y < 44; y += 7) {
+      block(x, y, 8, 7, ink);
+      block(x + 1, y + 1, 6, 6, stone);
+      block(x + 1, y + 1, 2, 5, edge);
+    }
+    for (const y of [21, 41]) {
+      block(x - 2, y, 12, 5, ink);
+      block(x - 1, y + 1, 10, 2, gold);
+      block(x, y + 1, 8, 1, "#ffe095");
+    }
+    block(x + 3, 29, 2, 6, light);
+    block(x + 2, 31, 4, 2, light);
+  }
+
+  if (locked) {
+    for (let x = 15; x <= 33; x += 6) {
+      const top = Math.abs(x - 24) === 9 ? 18 : 13;
+      block(x - 1, top, 3, 45 - top, ink);
+      block(x, top, 1, 45 - top, "#776782");
+    }
+    block(12, 29, 24, 4, ink);
+    block(12, 30, 24, 1, stone);
+    block(19, 22, 10, 9, "#ffcf72");
+    block(21, 24, 6, 6, ink);
+    block(17, 27, 14, 12, ink);
+    block(18, 28, 12, 9, gold);
+    block(18, 28, 12, 2, "#ffe69e");
+    block(22, 31, 4, 3, ink);
+    block(23, 34, 2, 2, ink);
+  }
+
+  for (let i = 0; i < 3; i++) {
+    block(10 - i * 3, 44 + i * 3, 28 + i * 6, 4, ink);
+    block(11 - i * 3, 44 + i * 3, 26 + i * 6, 2, locked ? stone : "#5267ac");
+    block(12 - i * 3, 44 + i * 3, 24 + i * 6, 1, locked ? edge : "#8de8ff");
+  }
+  for (let y = -5; y <= 5; y++) {
+    const half = 6 - Math.abs(y);
+    block(24 - half, 6 + y, half * 2, 1, gold);
+    if (half > 2) block(26 - half, 6 + y, half * 2 - 4, 1, light);
+  }
+  if (!locked) {
+    for (let i = 0; i < 8; i++) {
+      const x = Math.round(23 + 10 * Math.sin(i * 8 + time));
+      const y = 43 - Math.floor((time * 10 + i * 13) % 25);
+      block(x, y, 1, 2, "#ffffff");
+    }
+  }
 }
 
 function drawRoomChest(room) {
@@ -177,6 +295,25 @@ function drawItemNotification(notification, now) {
   textStyle(BOLD);
   textSize(24);
   noStroke();
+  if (notification.pickup) {
+    const item = notification.pickup;
+    drawingContext.globalAlpha = 1 - progress;
+    const y = height * 0.28 - progress * 35;
+    textSize(18);
+    const label = "+1 " + item.name;
+    const iconSize = 28;
+    const gap = 8;
+    const left = (width - textWidth(label) - iconSize - gap) / 2;
+    imageMode(CORNER);
+    shopImageFit(shopImages.get(item.icon), left, y - iconSize / 2, iconSize, iconSize);
+    textAlign(LEFT, CENTER);
+    fill(RARITY_COLORS[item.rarity]);
+    stroke("#15111f");
+    strokeWeight(2);
+    text(label, left + iconSize + gap, y);
+    pop();
+    return true;
+  }
   fill(255, 255 * (1 - progress));
   text(notification.text, width / 2, height * 0.28 - progress * 40);
   pop();
@@ -208,13 +345,14 @@ function drawRoomDecor(room, theme) {
 
 //Little reminder of the controls along the top
 function drawControlHints() {
+  if (width < 850) return;
   push();
   noStroke();
   fill(255, 255, 255, 170);
   textAlign(RIGHT, TOP);
   textSize(13);
   textStyle(NORMAL);
-  text("WASD move   E sword   Click spell", width - 12, 10);
+  text("WASD move   Space dash   E attack   Click spell", width - 66, 10);
   pop();
 }
 
@@ -226,7 +364,8 @@ function drawDungeonLabel(dungeonNumber, theme) {
   textAlign(LEFT, TOP);
   textSize(18);
   textStyle(NORMAL);
-  text("Dungeon " + dungeonNumber + "  (" + theme + ")", 12, 10);
+  const suffix = width < 550 ? "" : "  (" + theme + ")";
+  text("Dungeon " + dungeonNumber + suffix, 12, 10);
   pop();
 }
 
@@ -327,6 +466,24 @@ function drawDungeonMinimap(dungeon, currentRoom, mageType) {
       rect(gridX + col * (cellSize + gap),
         gridY + row * (cellSize + gap), cellSize, cellSize);
     }
+  }
+  pop();
+}
+
+function drawCollectibles(room, now) {
+  const tile = getTileSize();
+  const size = Math.min(34, tile * 0.52);
+  push();
+  imageMode(CORNER);
+  noStroke();
+  fill(0, 95);
+  for (const drop of room.collectibles) {
+    const x = tileToPixelX(drop.col + 0.5);
+    const y = tileToPixelY(drop.row + 0.5);
+    const bob = Math.sin(now / 330 + drop.phase) * tile * 0.045;
+    ellipse(x, y + size / 2, size * 0.8, size * 0.2);
+    shopImageFit(shopImages.get(LOOT_CATALOG[drop.itemId].icon),
+      x - size / 2, y - size / 2 + bob, size, size);
   }
   pop();
 }
