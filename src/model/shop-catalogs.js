@@ -43,6 +43,7 @@ const VAMPIRIC_SCYTHE = {
   description: "A dark scythe with life stealing properties",
   baseDamage: 30,
   baseFireRate: 0.143,
+  hasHealed: false,
   price: 200,
 }
 

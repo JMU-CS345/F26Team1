@@ -56,7 +56,31 @@ function checkScytheWeaponAttack(playerCol, playerRow, enemyHitboxSize, hitbox, 
     let attackSize = 2 + enemyHitboxSize;
     let angle = getMouseAngleRadians(tileToPixelX(playerCol), tileToPixelY(playerRow)) - QUARTER_PI * 2.5; //left most angle
     let startAngle = ((angle % TWO_PI) + TWO_PI) % TWO_PI;
-    let endAngle = (((angle + 5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+    let endAngle = (((angle + 1.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+
+    // this section is for the the way the attack will sweep instead of hit the whole arc at once. 
+    if (weaponFrame === 1) {
+        endAngle = (((angle + 2 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+    } else if (weaponFrame === 2) {
+        startAngle = (((angle + 0.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+        endAngle = (((angle + 2.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+    } else if (weaponFrame === 3) {
+        startAngle = (((angle + 1 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+        endAngle = (((angle + 3 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+    } else if (weaponFrame === 4) {
+        startAngle = (((angle + 2 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+        endAngle = (((angle + 4 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+    } else if (weaponFrame === 5) {
+        startAngle = (((angle + 2.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+        endAngle = (((angle + 4.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+    } else if (weaponFrame === 6) {
+        startAngle = (((angle + 3 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+        endAngle = (((angle + 5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+    } else if (weaponFrame === 7) {
+        startAngle = (((angle + 3.5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+        endAngle = (((angle + 5 * QUARTER_PI) % TWO_PI) + TWO_PI) % TWO_PI;
+    }
+
     let topLeft = getAngleBetweenPoints(playerCol, playerRow, enemyCol - enemyHitboxSize, enemyRow - enemyHitboxSize); //angle between player and top left corner
     topLeft = ((topLeft % TWO_PI) + TWO_PI) % TWO_PI;
     let topRight = getAngleBetweenPoints(playerCol, playerRow, enemyCol + enemyHitboxSize, enemyRow - enemyHitboxSize);//angle between player and top right corner

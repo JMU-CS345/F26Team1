@@ -126,7 +126,7 @@ function draw() {
       drawRoom(currentRoom, dungeon.theme);
       //If attacking is true draw the weapon's attack
       if (weaponAttacking) {
-        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), currentWeaponType.id, Boolean(developerMenu));
+        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), currentWeaponType, Boolean(developerMenu));
       }
       drawSpells();
       drawBossBolts();
@@ -486,8 +486,9 @@ function checkWeaponEnemyContact() {
       if (enemy.isBoss) {
         softenBossKnockback(enemy);
       }
-      if (currentWeaponType.id === "scythe") {
+      if (currentWeaponType.id === "scythe" && !currentWeaponType.hasHealed) {
         healPlayer(player, 1);
+        currentWeaponType.hasHealed = true;
       }
     }
   }
