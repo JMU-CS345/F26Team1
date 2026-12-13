@@ -7,9 +7,15 @@ class Progression {
 
   /** Clear all progression after victory. */
   reset() {
-    this.resetGold();
     this.levels = new Map();
+    this.onDeath();
+  }
+
+  /** A retry keeps only player stat levels. */
+  onDeath() {
+    this.resetGold();
     this.spells = new Map();
+    this.equippedSpell = null;
     this.weapons = new Map();
     this.inventory = new Map();
   }
@@ -34,6 +40,17 @@ class Progression {
   /** Credit a validated amount, rejecting overflow. */
   addGold(amount) {
     return Progression.validGold(amount) && this.setGold(this.gold + amount);
+  }
+
+  /** Return the actual dungeon payout so notifications match the balance. */
+  earnGold(base) {
+    const amount = base * this.playerMultiplier("coins");
+    return this.addGold(amount) ? amount : 0;
+  }
+
+  /** Ten regular defeats or one miniboss buys a first upgrade in Dungeon 1. */
+  rewardDefeat(enemy, dungeonNumber) {
+    return this.earnGold((enemy.isBoss ? 100 : 10) * dungeonNumber) > 0;
   }
 
   /** Reset currency alone. */
@@ -64,9 +81,10 @@ class Progression {
   /** Buy the next shared player upgrade level if the current town offers it. */
   upgradePlayer(stat, town = 1) {
     const level = this.playerLevel(stat);
+    const prices = PLAYER_UPGRADES[stat]?.prices ?? PLAYER_UPGRADE_PRICES;
     if (!Object.hasOwn(PLAYER_UPGRADES, stat) || !Object.hasOwn(PLAYER_UPGRADE_CAPS, town) ||
         level >= PLAYER_UPGRADE_CAPS[town] ||
-        !this.spendGold(PLAYER_UPGRADE_PRICES[level])) return false;
+        !this.spendGold(prices[level])) return false;
     this.levels.set(stat, level + 1);
     return true;
   }
@@ -80,7 +98,14 @@ class Progression {
   buySpell(spell) {
     if (!spell.id || (this.ownsSpell(spell.id) && spell.repeatable !== true) ||
         !this.spendGold(spell.price)) return false;
+    this.equippedSpell = spell;
     this.spells.set(spell.id, (this.spells.get(spell.id) ?? 0) + 1);
+    return true;
+  }
+
+  equipSpell(spell) {
+    if (!this.ownsSpell(spell.id)) return false;
+    this.equippedSpell = spell;
     return true;
   }
 
@@ -118,10 +143,9 @@ class Progression {
     return true;
   }
 
-  /** Calculate weapon damage with both weapon and player modifiers. Also works for base attacks. */
+  /** Only blacksmith upgrades increase weapon damage. */
   effectiveDamage(baseDamage, id, level = this.weaponLevel(id, "damage")) {
-    return baseDamage * (1 + level * WEAPON_UPGRADES.damage.step) *
-      this.playerMultiplier("damage");
+    return baseDamage * (1 + level * WEAPON_UPGRADES.damage.step);
   }
 
   /** Calculate attacks per unit time, optionally previewing an upgrade. */
@@ -142,7 +166,7 @@ class Progression {
   /** List the inventory stacks eligible for sale. */
   sellableItems() {
     return Array.from(this.inventory.values()).filter(item =>
-      item.sellable === true && !item.equipped && !item.protected &&
+      item.sellable === true && !item.permanent && !item.equipped && !item.protected &&
       Progression.validGold(item.sellPrice));
   }
 
@@ -165,12 +189,6 @@ class Progression {
     return true;
   }
 
-  /** Retain permanent loot and all other progression after death. */
-  onDeath() {
-    for (const [id, item] of this.inventory) {
-      if (item.permanent !== true) this.inventory.delete(id);
-    }
-  }
 }
 
 /** Synchronize live health with progression while preserving missing hearts. */

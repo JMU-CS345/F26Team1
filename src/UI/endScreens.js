@@ -231,7 +231,7 @@ function drawVictoryScreen() {
   text("You beat Mage Quest!", centerX, centerY + 49);
   fill(189, 184, 209);
   textSize(min(21, width * 0.037));
-  text("All three dungeons conquered.",
+  text("All three dungeons conquered in " + runTimeLabel() + ".",
     centerX, centerY + 100);
   pop();
 

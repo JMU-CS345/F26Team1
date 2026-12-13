@@ -50,7 +50,7 @@ let ARCHMAGE_CHARGE_EVERY = 4000;
 
 //Bolts the bosses shoot at the player
 let bossBolts = [];
-let BOLT_SPEED = 0.12;
+let BOLT_SPEED = 0.12 * MOVEMENT_SCALE;
 let BOLT_SIZE = 0.3;
 
 //Let the rest of the game know how big the bosses are and how hard they hit.
@@ -274,7 +274,7 @@ function stepToward(boss, targetRow, targetCol, speed) {
   if (length < 0.05) {
     return { row: boss.row, col: boss.col };
   }
-  let scaledSpeed = speed * (boss.speedMultiplier || 1);
+  let scaledSpeed = speed * MOVEMENT_SCALE * (boss.speedMultiplier || 1);
   return {
     row: boss.row + (dRow / length) * scaledSpeed,
     col: boss.col + (dCol / length) * scaledSpeed

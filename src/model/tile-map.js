@@ -2,6 +2,9 @@
 //A room is a 2D array of tiles, tiles[row][col].
 //No p5 in this file so it can be tested with Jasmine.
 
+// Shared travel speed for characters and projectiles in both maps.
+const MOVEMENT_SCALE = 0.825;
+
 //Every room is the same size so one room fills the screen like Zelda
 let ROOM_COLS = 15;
 let ROOM_ROWS = 11;
