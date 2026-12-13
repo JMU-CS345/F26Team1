@@ -37,6 +37,15 @@ const STARTER_SWORD = {
   icon: "assets/shops/weapons/starter-sword.png"
 };
 
+const VAMPIRIC_SCYTHE = {
+  id: "scythe",
+  name: "Vampiric Scythe",
+  description: "A dark scythe with life stealing properties",
+  baseDamage: 30,
+  baseFireRate: 0.143,
+  price: 200,
+}
+
 // Spells: { id, name, description, price, icon?, repeatable? }
 // Weapons: { id, name, description, price, baseDamage, baseFireRate, icon? }
 // IDs identify the same unlock across towns.

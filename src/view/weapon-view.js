@@ -1,13 +1,19 @@
 let weaponFrame = 0;
 let weaponFrameCount = 0;
 
+function drawAttack(x, y, weaponType, paused = false) {
+    if (weaponType === "sword") {
+        drawSwordAttack(x, y, paused);
+    } else if (weaponType === "scythe") {
+        drawScytheAttack(x, y, paused);
+    }
+}
 // draw the weapon attack animation from the player position in the direction of the 
-function drawAttack(x, y, paused = false) {
+function drawSwordAttack(x, y, paused) {
     let attackSize = getTileSize() * 2.5
     let angle = getMouseAngleRadians(x, y) - QUARTER_PI * 2.5; //get's the left side's angle (sorta) and builds the drawing from there.
     //all this is animation
     if (weaponFrame === 0) {
-        push();
         noFill();
         stroke(150);
         strokeWeight(3);
@@ -16,7 +22,6 @@ function drawAttack(x, y, paused = false) {
         arc(x, y, attackSize * 0.93, attackSize* 0.93, angle + HALF_PI, angle + PI);
         strokeWeight(20);
         arc(x, y, attackSize * 0.8, attackSize* 0.8, angle + QUARTER_PI * 3, angle + PI);
-        pop();
     }
     if (weaponFrame === 1) {
         noFill();
@@ -84,8 +89,9 @@ function drawAttack(x, y, paused = false) {
     }
 
 
-    if (paused) return;
+    if (paused) return; // stops the game from changing frames 
     weaponFrameCount = weaponFrameCount + 1;
+    //current frameRate of attack is 15 frames per sec, only has 5 frames though. 
     if (weaponFrameCount % 4 === 3) weaponFrame++;
     // end loop after 5th frame
     if (weaponFrameCount === 20) {
@@ -106,6 +112,43 @@ function drawAttack(x, y, paused = false) {
         line(x, y, endX, endY);
         endX = getXEndpoint(x, attackSize / 2, angle + PI);
         endY = getYEndpoint(y, attackSize / 2, angle + PI);
+        line(x, y, endX, endY);
+    }
+}
+
+function drawScytheAttack(x, y, paused) {
+    let attackSize = getTileSize() * 4;
+    let angle = getMouseAngleRadians(x, y) - QUARTER_PI * 2.5;
+    let endAngle = angle + 5 * QUARTER_PI;
+    fill(150);
+    stroke(150);
+    strokeWeight(3);
+    arc(x, y, attackSize, attackSize, angle, endAngle);
+
+
+    if (paused) return; // stops the game from changing frames 
+    weaponFrameCount = weaponFrameCount + 1;
+    //current frameRate of attack is 15 frames per sec, only has 5 frames though. 
+    if (weaponFrameCount % 4 === 3) weaponFrame++;
+    // end loop after 5th frame
+    if (weaponFrameCount === 20) {
+        weaponAttacking = false;
+        weaponFrameCount = 0;
+        weaponFrame = 0;
+    }
+
+    if (hitboxesVisible) {
+        let endX = 0;
+        let endY = 0;
+        noFill();
+        stroke(255, 230, 38);
+        strokeWeight(2);
+        arc(x, y, attackSize, attackSize, angle, endAngle);
+        endX = getXEndpoint(x, attackSize / 2, angle);
+        endY = getYEndpoint(y, attackSize / 2, angle);
+        line(x, y, endX, endY);
+        endX = getXEndpoint(x, attackSize / 2, endAngle);
+        endY = getYEndpoint(y, attackSize / 2, endAngle);
         line(x, y, endX, endY);
     }
 }
