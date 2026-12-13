@@ -60,10 +60,10 @@ let ARCHMAGE_CHARGE_EVERY = 4000;
 //Bolts the bosses shoot at the player
 let bossBolts = [];
 let firePatches = [];
-let BOLT_SPEED = 0.12;
+let BOLT_SPEED = 0.12 * MOVEMENT_SCALE;
 let BOLT_SIZE = 0.3;
-let FIREBALL_SPEED = 0.08;      //Slow enough to time a swing
-let RETURN_SPEED = 0.2;         //Fast on the way back
+let FIREBALL_SPEED = 0.08 * MOVEMENT_SCALE;   //Slow enough to time a swing
+let RETURN_SPEED = 0.2 * MOVEMENT_SCALE;      //Fast on the way back
 let REFLECT_REACH = 1.5;        //How close a fireball has to be to the player to get hit back
 
 //Let the rest of the game know how big the bosses are and how hard they hit.
@@ -442,7 +442,7 @@ function stepToward(boss, targetRow, targetCol, speed) {
   if (length < 0.05) {
     return { row: boss.row, col: boss.col };
   }
-  let scaledSpeed = speed * (boss.speedMultiplier || 1);
+  let scaledSpeed = speed * MOVEMENT_SCALE * (boss.speedMultiplier || 1);
   return {
     row: boss.row + (dRow / length) * scaledSpeed,
     col: boss.col + (dCol / length) * scaledSpeed

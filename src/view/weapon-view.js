@@ -1,111 +1,73 @@
 let weaponFrame = 0;
 let weaponFrameCount = 0;
 
-// draw the weapon attack animation from the player position in the direction of the 
-function drawAttack(x, y, paused = false) {
-    let attackSize = getTileSize() * 2.5
-    let angle = getMouseAngleRadians(x, y) - QUARTER_PI * 2.5; //get's the left side's angle (sorta) and builds the drawing from there.
-    //all this is animation
-    if (weaponFrame === 0) {
-        push();
-        noFill();
-        stroke(150);
-        strokeWeight(3);
-        arc(x, y, attackSize, attackSize, angle + QUARTER_PI, angle + PI);
-        strokeWeight(10);
-        arc(x, y, attackSize * 0.93, attackSize* 0.93, angle + HALF_PI, angle + PI);
-        strokeWeight(20);
-        arc(x, y, attackSize * 0.8, attackSize* 0.8, angle + QUARTER_PI * 3, angle + PI);
-        pop();
-    }
-    if (weaponFrame === 1) {
-        noFill();
-        stroke(150);
-        strokeWeight(15);
-        arc(x, y, attackSize, attackSize, angle + QUARTER_PI, angle + PI);
-        strokeWeight(25);
-        arc(x, y, attackSize * 0.8, attackSize * 0.8, angle + HALF_PI, angle + PI);
-        arc(x, y, attackSize * 0.5, attackSize * 0.5, angle + QUARTER_PI * 3, angle + PI);
-        noFill();
-        stroke(240);
-        strokeWeight(2)
-        arc(x, y, attackSize, attackSize, angle + QUARTER_PI * 1.2, angle + PI);
-        arc(x, y, attackSize * 0.8, attackSize * 0.8, angle + QUARTER_PI * 2.2, angle + PI);
-    } 
-    if (weaponFrame === 2) {
-        noFill()
-        stroke(150);
-        strokeWeight(14)
-        arc(x, y, attackSize, attackSize, angle + QUARTER_PI * 0.9, angle + QUARTER_PI * 3.9);
-        strokeWeight(7)
-        arc(x, y, attackSize * 0.88, attackSize* 0.88, angle + QUARTER_PI, angle + QUARTER_PI * 3.9);
-        fill(150);
-        noStroke();
-        arc(x, y, attackSize, attackSize, angle + QUARTER_PI, angle + PI);
-        stroke(240);
-        strokeWeight(2);
-        noFill();
-        arc(x, y, attackSize, attackSize, angle + QUARTER_PI , angle + QUARTER_PI * 3.9);
-        arc(x, y, attackSize * 0.7, attackSize * 0.7, angle + QUARTER_PI * 1.5, angle + QUARTER_PI * 3.9);
-    }
-    if (weaponFrame === 3) { 
-        fill(150);
-        noStroke();
-        arc(x, y, attackSize, attackSize, angle + QUARTER_PI, angle + HALF_PI);
-        noFill()
-        strokeWeight(7);
-        stroke(150)
-        arc(x, y, attackSize * 0.96, attackSize *0.96, angle + QUARTER_PI * 1.1, angle + QUARTER_PI * 3.5);
-        strokeWeight(14);
-        arc(x, y, attackSize * 0.9, attackSize * 0.9, angle + QUARTER_PI * 1.2, angle + QUARTER_PI * 3);
-        strokeWeight(25);
-        arc(x, y, attackSize * 0.75, attackSize * 0.75, angle + QUARTER_PI * 1.4, angle + HALF_PI* 1.3);
-        strokeWeight(40);
-        arc(x, y, attackSize * 0.5, attackSize * 0.5, angle + QUARTER_PI * 1.7, angle + HALF_PI);
-        strokeWeight(2);
-        stroke(240)
-        arc(x, y, attackSize* 0.93, attackSize * 0.93, angle + QUARTER_PI * 1.1, angle + HALF_PI * 1.35);
-        arc(x, y, attackSize * 0.7, attackSize * 0.7, angle + QUARTER_PI * 1.1, angle + HALF_PI * 1.2);
-    }
-    if (weaponFrame === 4) { 
-        fill(150);
-        noStroke();
-        arc(x, y, attackSize, attackSize, angle + QUARTER_PI, angle + QUARTER_PI * 1.2);
-        noFill()
-        strokeWeight(4);
-        stroke(150)
-        arc(x, y, attackSize * 0.98, attackSize *0.98, angle + QUARTER_PI * 1.1, angle + QUARTER_PI * 2.5);
-        strokeWeight(8);
-        arc(x, y, attackSize * 0.94, attackSize *0.94, angle + QUARTER_PI * 1.1, angle + HALF_PI);
-        strokeWeight(14);
-        arc(x, y, attackSize * 0.85, attackSize *0.85, angle + QUARTER_PI * 1.15, angle + QUARTER_PI * 1.5);
-        strokeWeight(16);
-        arc(x, y, attackSize * 0.7, attackSize *0.7, angle + QUARTER_PI * 1.2, angle + QUARTER_PI * 1.27);
-    }
+// Draw a curved ribbon that narrows to a point behind the blade.
+function drawSlash(radius, head, length, thickness, shade) {
+  fill(shade);
+  beginShape();
+  for (let i = 0; i <= 24; i++) {
+    const angle = head - length * i / 24;
+    vertex(radius * Math.cos(angle), radius * Math.sin(angle));
+  }
+  for (let i = 24; i >= 0; i--) {
+    const t = i / 24;
+    const angle = head - length * t;
+    const inner = radius - thickness * (1 - t) * (1 - t);
+    vertex(inner * Math.cos(angle), inner * Math.sin(angle));
+  }
+  endShape(CLOSE);
+}
 
+function drawAttack(x, y, weapon, paused = false) {
+  const scythe = weapon.id === "scythe";
+  const frames = scythe ? 31 : 20;
+  const progress = weaponFrameCount / (frames - 1);
+  const tile = getTileSize();
+  const reach = tile * (scythe ? 2 : 1.25);
+  const sweep = QUARTER_PI * (scythe ? 5 : 3);
+  const angle = getMouseAngleRadians(x, y) - sweep / 2;
+  const head = sweep * (0.5 - Math.cos(progress * Math.PI) / 2);
+  const length = Math.min(head, scythe ? 1.85 : 1.5);
+  const opacity = Math.min(1, (1 - progress) * 5);
 
-    if (paused) return;
-    weaponFrameCount = weaponFrameCount + 1;
-    if (weaponFrameCount % 4 === 3) weaponFrame++;
-    // end loop after 5th frame
-    if (weaponFrameCount === 20) {
-        weaponAttacking = false;
-        weaponFrameCount = 0;
-        weaponFrame = 0;
-    }
+  push();
+  translate(x, y);
+  rotate(angle);
+  noStroke();
+  push();
+  drawingContext.globalAlpha *= opacity;
+  drawSlash(reach, head, length, tile * 0.46, scythe ? "#8b164c88" : "#357cd788");
+  drawSlash(reach, head, length, tile * 0.22, scythe ? "#ff3868dd" : "#97e7ffdd");
+  drawSlash(reach, head, length, tile * 0.065, scythe ? "#ffe2aa" : "#f4ffff");
+  drawSlash(reach * 0.79, head, length * 0.7, tile * 0.045, scythe ? "#ff8099" : "#ceeaff");
 
-    if (hitboxesVisible) {
-        let endX = 0;
-        let endY = 0;
-        noFill();
-        stroke(255, 230, 38);
-        strokeWeight(2);
-        arc(x, y, attackSize, attackSize, angle + QUARTER_PI, angle + PI);
-        endX = getXEndpoint(x, attackSize / 2, angle + QUARTER_PI);
-        endY = getYEndpoint(y, attackSize / 2, angle + QUARTER_PI);
-        line(x, y, endX, endY);
-        endX = getXEndpoint(x, attackSize / 2, angle + PI);
-        endY = getYEndpoint(y, attackSize / 2, angle + PI);
-        line(x, y, endX, endY);
-    }
+  // Both PNGs point diagonally up. Pivot at the handle as the mage extends the arm.
+  rotate(head);
+  translate(tile * (0.18 + 0.14 * Math.sin(progress * Math.PI)), 0);
+  rotate(scythe ? 1.08 : QUARTER_PI);
+  const size = tile * (scythe ? 2.2 : 1.05);
+  imageMode(CORNER);
+  const sprite = shopImages.get(weapon.icon);
+  image(sprite, -size * 0.24, -size * (scythe ? 0.76 : 0.8), size, size);
+  pop();
+
+  if (hitboxesVisible) {
+    const [start, end] = scythe ? SCYTHE_SECTORS[weaponFrame] : [0, 3];
+    noFill();
+    stroke(255, 230, 38);
+    strokeWeight(2);
+    arc(0, 0, reach * 2, reach * 2, start * QUARTER_PI, end * QUARTER_PI, PIE);
+  }
+  pop();
+
+  // Keep the original hit detection and animation timing in sync.
+  if (paused) return;
+  weaponFrameCount++;
+  if (weaponFrameCount % 4 === 3) weaponFrame++;
+  if (weaponFrameCount === frames) {
+    weaponAttacking = false;
+    weaponFrameCount = 0;
+    weaponFrame = 0;
+    if (scythe) weapon.hasHealed = false;
+  }
 }

@@ -49,7 +49,7 @@ describe("stepToward", function () {
     let boss = makeBoss("golem", 5, 5, 2);
     let next = stepToward(boss, 5, 10, BOSS_KINDS.golem.speed);
 
-    expect(next.col - boss.col).toBeCloseTo(BOSS_KINDS.golem.speed * 1.3);
+    expect(next.col - boss.col).toBeCloseTo(BOSS_KINDS.golem.speed * MOVEMENT_SCALE * 1.3);
   });
 });
 

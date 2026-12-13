@@ -32,7 +32,7 @@ describe("Progression", () => {
 
   it("charges every configured price and applies additive multipliers to every upgrade", () => {
     const prices = [100, 150, 225, 340, 510];
-    const increments = { health: 0.2, damage: 0.1, defense: 0.1, speed: 0.05 };
+    const increments = { health: 0.2, defense: 0.1, speed: 0.05 };
     for (const [stat, step] of Object.entries(increments)) {
       expect(progress.playerMultiplier(stat)).toBe(1);
       prices.forEach((price, i) => {
@@ -53,10 +53,31 @@ describe("Progression", () => {
     }
   });
 
+  it("caps the coin multiplier at 6x across towns and keeps it on death", () => {
+    [100, 300, 600, 1000, 1500].forEach((price, i) => {
+      progress.setGold(price - 1);
+      expect(progress.upgradePlayer("coins")).toBeFalse();
+      progress.setGold(price);
+      expect(progress.upgradePlayer("coins")).toBeTrue();
+      expect(progress.getGold()).toBe(0);
+      expect(progress.playerMultiplier("coins")).toBe(i + 2);
+    });
+    progress.setGold(5000);
+    expect(progress.upgradePlayer("coins", 1)).toBeFalse();
+    expect(progress.upgradePlayer("coins", 2)).toBeFalse();
+    expect(progress.getGold()).toBe(5000);
+    progress.onDeath();
+    progress.rewardDefeat({}, 1);
+    progress.rewardDefeat({ isBoss: true }, 2);
+    expect(progress.getGold()).toBe(1260);
+    progress.reset();
+    expect(progress.playerMultiplier("coins")).toBe(1);
+  });
+
   it("unlocks five additional levels only in Town 2", () => {
     const prices = [765, 1150, 1725, 2590, 3885];
     for (const [stat, maximum] of Object.entries({
-      health: 3, damage: 2, defense: 2, speed: 1.5
+      health: 3, defense: 2, speed: 1.5
     })) {
       progress.setGold(2000);
       for (let level = 0; level < 5; level++) {
@@ -77,16 +98,12 @@ describe("Progression", () => {
     }
   });
 
-  it("shares level and next price between towns while keeping their catalogs separate", () => {
+  it("shares upgrade levels and prices between towns", () => {
     progress.setGold(475);
-    const townOne = { run: progress, catalog: SHOP_CATALOGS[1] };
-    const townTwo = { run: progress, catalog: SHOP_CATALOGS[2] };
-    expect(townOne.catalog.spells).not.toBe(townTwo.catalog.spells);
-    expect(townOne.catalog.weapons).not.toBe(townTwo.catalog.weapons);
-    expect(townOne.run.upgradePlayer("damage")).toBeTrue();
-    expect(townOne.run.upgradePlayer("damage")).toBeTrue();
-    expect(townTwo.run.playerLevel("damage")).toBe(2);
-    expect(townTwo.run.upgradePlayer("damage")).toBeTrue();
+    expect(progress.upgradePlayer("defense", 1)).toBeTrue();
+    expect(progress.upgradePlayer("defense", 1)).toBeTrue();
+    expect(progress.playerLevel("defense")).toBe(2);
+    expect(progress.upgradePlayer("defense", 2)).toBeTrue();
     expect(progress.getGold()).toBe(0);
   });
 
@@ -104,17 +121,16 @@ describe("Progression", () => {
     expect(respawn.health).toBe(6);
   });
 
-  it("keeps weapon upgrades independent and multiplies both damage modifiers", () => {
+  it("increases damage by 20% per blacksmith level only for that weapon", () => {
     progress.setGold(2000);
     expect(progress.upgradeWeapon(weapon.id, "damage")).toBeFalse();
     expect(progress.buyWeapon(weapon)).toBeTrue();
     expect(progress.buyWeapon({ ...weapon, id: "other" })).toBeTrue();
     for (let i = 0; i < 3; i++) expect(progress.upgradeWeapon(weapon.id, "damage")).toBeTrue();
-    expect(progress.upgradePlayer("damage")).toBeTrue();
-    expect(progress.upgradePlayer("damage")).toBeTrue();
+    expect(progress.upgradePlayer("damage")).toBeFalse();
     expect(progress.upgradeWeapon(weapon.id, "fireRate")).toBeTrue();
-    expect(progress.effectiveDamage(20, weapon.id)).toBeCloseTo(31.2);
-    expect(progress.effectiveDamage(20, "other")).toBeCloseTo(24);
+    expect(progress.effectiveDamage(20, weapon.id)).toBeCloseTo(32);
+    expect(progress.effectiveDamage(20, "other")).toBeCloseTo(20);
     expect(progress.effectiveFireRate(2, weapon.id)).toBeCloseTo(2.2);
     expect(progress.effectiveFireRate(2, "other")).toBe(2);
     expect(progress.ownedWeapons().length).toBe(2);
@@ -155,7 +171,21 @@ describe("Progression", () => {
     expect([...progress.inventory.keys()]).toEqual(["bound", "equipped", "quest"]);
   });
 
-  it("preserves permanent progression on death and clears everything on replay", () => {
+  it("scales defeat rewards and lets the mage spend them on upgrades", () => {
+    progress.rewardDefeat({}, 1);
+    expect(progress.getGold()).toBe(10);
+    expect(progress.upgradePlayer("health")).toBeFalse();
+    progress.rewardDefeat({ isBoss: true }, 1);
+    expect(progress.upgradePlayer("health")).toBeTrue();
+    expect(progress.getGold()).toBe(10);
+    progress.rewardDefeat({}, 2);
+    progress.rewardDefeat({ isBoss: true }, 2);
+    expect(progress.getGold()).toBe(230);
+    progress.rewardDefeat({}, 3);
+    expect(progress.getGold()).toBe(260);
+  });
+
+  it("preserves only player stats on death and clears everything on replay", () => {
     progress.setGold(1000);
     progress.upgradePlayer("health");
     progress.buySpell(spell);
@@ -163,14 +193,19 @@ describe("Progression", () => {
     progress.upgradeWeapon(weapon.id, "damage");
     progress.addItem(loot);
     progress.addItem({ ...loot, id: "relic", permanent: true });
+    expect(progress.getGold()).toBe(450);
     progress.onDeath();
 
-    expect(progress.getGold()).toBe(450);
+    expect(progress.getGold()).toBe(0);
+    const mage = makePlayer();
+    applyHealthUpgrade(mage, progress);
+    expect(mage.maxHealth).toBe(PLAYER_MAX_HEALTH * 1.2);
+    expect(mage.health).toBe(mage.maxHealth);
     expect(progress.playerLevel("health")).toBe(1);
-    expect(progress.ownsSpell(spell.id)).toBeTrue();
-    expect(progress.ownsWeapon(weapon.id)).toBeTrue();
-    expect(progress.weaponLevel(weapon.id, "damage")).toBe(1);
-    expect([...progress.inventory.keys()]).toEqual(["relic"]);
+    expect(progress.ownsSpell(spell.id)).toBeFalse();
+    expect(progress.ownsWeapon(weapon.id)).toBeFalse();
+    expect(progress.weaponLevel(weapon.id, "damage")).toBe(0);
+    expect(progress.inventory.size).toBe(0);
 
     progress.reset();
     expect(progress.getGold()).toBe(0);

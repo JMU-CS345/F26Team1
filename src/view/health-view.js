@@ -18,6 +18,12 @@ function drawPlayerHealth(player) {
   let y = 36;
 
   push();
+  const available = width < 700 ? width - 80 : width * 0.24 - x;
+  const factor = Math.min(1, available / (player.maxHealth * (HEART_SIZE + HEART_GAP)));
+  translate(x, y);
+  scale(factor);
+  x = 0;
+  y = 0;
   imageMode(CORNER);
   for (let i = 0; i < player.maxHealth; i++) {
     const left = x + i * (HEART_SIZE + HEART_GAP);

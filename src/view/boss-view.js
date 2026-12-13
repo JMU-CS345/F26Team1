@@ -84,7 +84,7 @@ function drawBossEffects(room) {
   push();
   if (boss.shielded) {
     noFill();
-    stroke(170, 60, 220, 150 + 80 * Math.sin(millis() / 150));
+    stroke(170, 60, 220, 150 + 80 * Math.sin(gameMillis() / 150));
     strokeWeight(4);
     ellipse(x, y, size * 1.1, size * 1.1);
   }
@@ -93,19 +93,19 @@ function drawBossEffects(room) {
     noStroke();
     fill(255, 230, 90);
     for (let i = 0; i < 3; i++) {
-      let angle = millis() / 300 + i * 2.1;
+      let angle = gameMillis() / 300 + i * 2.1;
       ellipse(x + Math.cos(angle) * size * 0.35, y - size * 0.55 + Math.sin(angle) * size * 0.1, 8, 8);
     }
   }
   if (boss.mode === "windup") {
     //Warning flash before a charge
     noFill();
-    stroke(255, 80, 60, 120 + 100 * Math.sin(millis() / 60));
+    stroke(255, 80, 60, 120 + 100 * Math.sin(gameMillis() / 60));
     strokeWeight(3);
     rectMode(CENTER);
     rect(x, y, size * 0.9, size * 0.9);
   }
-  if (boss.blockedFlashUntil > millis()) {
+  if (boss.blockedFlashUntil > gameMillis()) {
     noStroke();
     fill(255, 255, 255, 180);
     textAlign(CENTER, CENTER);
@@ -124,7 +124,7 @@ function drawBossHealthBar(boss) {
   let barWidth = Math.min(520, width * 0.5);
   let barHeight = 14;
   let x = width / 2 - barWidth / 2;
-  let y = 14;
+  let y = width < 700 ? 74 : 44;
   let filled = barWidth * Math.max(0, boss.health / boss.maxHealth);
 
   push();

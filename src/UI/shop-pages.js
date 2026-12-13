@@ -20,14 +20,15 @@ function drawUpgradeShop({ portrait, details, list }) {
   shopText(`${mageName} Mage`, x, y, 11);
   shopText(`Max HP ${shopNumber(player.maxHealth)}   SPD ${multiplierLabel(
     progression.playerMultiplier("speed"))}`, x, y + 12, 9);
-  shopText(`DMG ${multiplierLabel(progression.playerMultiplier("damage"))}   DEF ${
+  shopText(`Gold ${progression.playerMultiplier("coins")}x   DEF ${
     multiplierLabel(progression.playerMultiplier("defense"))}`, x, y + 23, 9);
 
-  const cap = PLAYER_UPGRADE_PRICES.length;
-  const townCap = PLAYER_UPGRADE_CAPS[currentTown];
   shopRows(list, Object.entries(PLAYER_UPGRADES), 34, ([id, upgrade], left, top, w) => {
     const level = progression.playerLevel(id);
-    const price = PLAYER_UPGRADE_PRICES[level];
+    const prices = upgrade.prices ?? PLAYER_UPGRADE_PRICES;
+    const cap = prices.length;
+    const townCap = Math.min(cap, PLAYER_UPGRADE_CAPS[currentTown]);
+    const price = prices[level];
     shopText(upgrade.name, left, top + 4, 12);
     shopText(upgrade.description, left, top + 18, 9, "#c9bccc", w * 0.52, 14);
     const current = multiplierLabel(progression.playerMultiplier(id));
@@ -70,32 +71,33 @@ function drawSpellShop({ portrait, details, list }) {
   shopImageFit(shopImages.get("spell-shop/spell-merchant"), ...portrait);
   const [x, y, w, h] = details;
   shopText("Spell Merchant", x, y, 11);
-  shopText("Your starting spell is ready to cast.", x, y + 14, 10, "#c9bccc", w, h - 14);
+  shopText("Equipped: " + progression.equippedSpell.name, x, y + 14, 10, "#c9bccc", w, h - 14);
 
-  const spells = SHOP_CATALOGS[currentTown].spells.filter(spell =>
-    !spell.mage || spell.mage === playerMage);
+  const spells = availableSpells(playerMage);
   shopRows(list, spells, 44, (spell, left, top, rowWidth) => {
     const owned = progression.ownsSpell(spell.id);
-    const canBuy = !owned || spell.repeatable === true;
-    const label = owned ? (canBuy ? "Buy again" : "Owned") : "Buy";
-    const entry = { ...spell, price: canBuy ? spell.price : undefined };
-    if (spell.baseDamage !== undefined) {
-      const damage = shopNumber(spell.baseDamage);
-      entry.description = `Damage ${damage} · ${owned ? "Click to cast" : spell.description}`;
-    }
-    drawCatalogRow(entry, left, top, rowWidth, label, () => progression.buySpell(spell),
-      canBuy && progression.canAfford(spell.price), 40);
+    const equipped = progression.equippedSpell.id === spell.id;
+    const label = equipped ? "Equipped" : owned ? "Equip" : "Buy";
+    const damage = spell.count > 1 ? `${spell.count} × ${spell.baseDamage}` : spell.baseDamage;
+    const entry = {
+      ...spell, price: owned ? undefined : spell.price,
+      name: spell.name + (owned ? " · Owned" : ""),
+      description: `${spell.description} · ${damage} dmg · ${spell.cooldownMs / 1000}s cooldown`
+    };
+    drawCatalogRow(entry, left, top, rowWidth, label,
+      () => owned ? progression.equipSpell(spell) : progression.buySpell(spell),
+      !equipped && (owned || progression.canAfford(spell.price)), 40);
   }, "No spells available.");
 }
 
 function drawBlacksmithShop({ details, actions, list }) {
-  const catalog = new Map(SHOP_CATALOGS[currentTown].weapons.map(item => [item.id, item]));
+  const catalog = new Map(WEAPON_CATALOG.map(item => [item.id, item]));
   for (const weapon of progression.ownedWeapons()) catalog.set(weapon.id, weapon);
-  const weapon = catalog.get(shop.selected ?? STARTER_SWORD.id);
+  const weapon = catalog.get(shop.selected ?? currentWeaponType.id);
   shopRows(list, [...catalog.values()], 44, (entry, x, y, w) => {
     const owned = progression.ownsWeapon(entry.id);
     drawCatalogRow({ ...entry, price: owned ? undefined : entry.price },
-      x, y, w, owned ? "Owned" : "View",
+      x, y, w, entry.id === currentWeaponType.id ? "Equipped" : "View",
       () => { shop.selected = entry.id; });
   }, "No weapons available.");
   if (!weapon) return;
@@ -115,9 +117,15 @@ function drawBlacksmithShop({ details, actions, list }) {
   const [ax, ay, aw] = actions;
   if (!owned) {
     interfaceButton(shopFrame, "Buy weapon", ax + aw / 2, ay + 18, 108, 24,
-      () => progression.buyWeapon(weapon), progression.canAfford(weapon.price));
+      () => {
+        if (progression.buyWeapon(weapon)) currentWeaponType = weapon;
+      }, progression.canAfford(weapon.price));
     return;
   }
+
+  const equipped = currentWeaponType.id === weapon.id;
+  interfaceButton(shopFrame, equipped ? "Equipped" : "Equip", x + w / 2, y + h - 5, 84, 17,
+    () => { currentWeaponType = weapon; }, !equipped);
 
   Object.entries(WEAPON_UPGRADES).forEach(([id, upgrade], i) => {
     const level = progression.weaponLevel(weapon.id, id);
@@ -146,7 +154,7 @@ function drawSellShop({ details, actions, list }) {
   const items = progression.sellableItems();
   const selected = items.find(item => item.id === shop.selected);
   shopRows(list, items, 44, (item, x, y, w) => {
-    drawCatalogRow({ ...item, name: `${item.name} ×${item.quantity}`, price: item.sellPrice },
+    drawCatalogRow({ ...item, description: item.rarity ?? item.description, name: `${item.name} ×${item.quantity}`, price: item.sellPrice },
       x, y, w, "View", () => {
         shop.selected = item.id;
         shop.quantity = 1;
@@ -172,7 +180,8 @@ function drawSellShop({ details, actions, list }) {
   if (selected) {
     const quantity = Math.min(shop.quantity, selected.quantity);
     shopText(`${selected.name} ×${selected.quantity}`, x, y, 12, "#f5e6d0", w, 16);
-    shopText(selected.description, x, y + 17, 10, "#c9bccc", w, 38);
+    const detail = selected.rarity ? selected.rarity + " · " + selected.description : selected.description;
+    shopText(detail, x, y + 17, 10, "#c9bccc", w, 38);
     shopText("Each", x, y + 56, 10);
     shopGold(selected.sellPrice, x + 27, y + 54, 10);
     shopText("Total", x + 90, y + 56, 10);

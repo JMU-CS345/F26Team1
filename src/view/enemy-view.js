@@ -28,13 +28,15 @@ function drawEnemy(x, y, enemy) {
     size = getTileSize() * enemy.scale;
   }
   let hitbox = ENEMY_HITBOXES[enemy.type];
-  let isBlinkingRed = enemy.redFlashUntil > millis() &&
-    Math.floor(millis() / 100) % 2 === 0;
+  let isBlinkingRed = enemy.redFlashUntil > gameMillis() &&
+    Math.floor(gameMillis() / 100) % 2 === 0;
 
   push();
   imageMode(CENTER);
   if (isBlinkingRed) {
     tint(255, 0, 0);
+  } else if (enemy.chilledUntil > gameMillis()) {
+    tint(125, 213, 255);
   } else if (enemy.alpha !== undefined && enemy.alpha < 255) {
     //The wraith fades in and out
     tint(255, enemy.alpha);
@@ -60,11 +62,24 @@ function drawEnemy(x, y, enemy) {
 
     rectMode(CENTER);
     noStroke();
-    fill(30);
-    rect(x, barY, barWidth, barHeight);
-    fill(220, 45, 45);
+    fill("#211521");
+    rect(x, barY, barWidth + 4, barHeight + 4, 3);
+    fill("#69353f");
+    rect(x, barY, barWidth, barHeight, 2);
+    fill("#fa5661");
     rect(x - barWidth / 2 + healthWidth / 2,
-      barY, healthWidth, barHeight);
+      barY, healthWidth, barHeight, 2);
+  }
+  const now = gameMillis();
+  const status = enemy.stunnedUntil > now ? "Stunned" :
+    enemy.chilledUntil > now ? "Slowed" : enemy.burnUntil > now ? "Burning" : "";
+  if (status) {
+    stroke("#171121");
+    strokeWeight(3);
+    fill(status === "Burning" ? "#ffa355" : status === "Slowed" ? "#84e5ff" : "#e3afff");
+    textAlign(CENTER, CENTER);
+    textSize(13);
+    text(status, x, Math.max(16, y - size * 0.62 - 14));
   }
   pop();
 }
