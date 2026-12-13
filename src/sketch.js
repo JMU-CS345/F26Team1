@@ -14,6 +14,7 @@ let playerCol = 0;
 let playerMage = DEFAULT_MAGE_TYPE;
 let PLAYER_SIZE = 0.6;
 let PLAYER_SPEED = 0.09;
+let currentWeaponType = STARTER_SWORD;
 let weaponInputPressed = false;
 let weaponWaitUntil = 0;
 let weaponAttacking = false;
@@ -97,7 +98,7 @@ function draw() {
         if (weaponCanAttack && weaponInputPressed) {
           weaponCanAttack = false;
           weaponAttacking = true;
-          const rate = progression.effectiveFireRate(STARTER_SWORD.baseFireRate, STARTER_SWORD.id);
+          const rate = progression.effectiveFireRate(currentWeaponType.baseFireRate, currentWeaponType.id);
           weaponWaitUntil = millis() + 1000 / rate;
           for (const enemy of currentRoom.enemies) enemy.weaponOverlapping = false;
         }
@@ -125,7 +126,7 @@ function draw() {
       drawRoom(currentRoom, dungeon.theme);
       //If attacking is true draw the weapon's attack
       if (weaponAttacking) {
-        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), Boolean(developerMenu));
+        drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), currentWeaponType, Boolean(developerMenu));
       }
       drawSpells();
       drawBossBolts();
@@ -471,9 +472,9 @@ function checkWeaponEnemyContact() {
   for (let i = currentRoom.enemies.length - 1; i >= 0; i--) {
     let enemy = currentRoom.enemies[i];
     if (enemy.health > 0 && !enemy.weaponOverlapping &&
-        isEnemyOverlappingWeapon(enemy, playerCol, playerRow)) {
+        isEnemyOverlappingWeapon(enemy, playerCol, playerRow, currentWeaponType.id)) {
       enemy.weaponOverlapping = true;
-      let amount = progression.effectiveDamage(STARTER_SWORD.baseDamage, STARTER_SWORD.id);
+      let amount = progression.effectiveDamage(currentWeaponType.baseDamage, currentWeaponType.id);
       if (enemy.isBoss) {
         amount *= bossDamageMultiplier(enemy, "sword", null, playerRow, playerCol);
         if (amount === 0) {
@@ -484,6 +485,10 @@ function checkWeaponEnemyContact() {
       damageEnemy(enemy, playerRow, playerCol, millis(), amount);
       if (enemy.isBoss) {
         softenBossKnockback(enemy);
+      }
+      if (currentWeaponType.id === "scythe" && !currentWeaponType.hasHealed) {
+        healPlayer(player, 1);
+        currentWeaponType.hasHealed = true;
       }
     }
   }
