@@ -24,8 +24,8 @@ function drawFirePatches() {
     let patch = firePatches[i];
     let x = tileToPixelX(patch.col);
     let y = tileToPixelY(patch.row);
-    let left = patch.until - millis();
-    let flicker = 0.85 + 0.15 * Math.sin(millis() / 60 + i);
+    let left = patch.until - gameMillis();
+    let flicker = 0.85 + 0.15 * Math.sin(gameMillis() / 60 + i);
     let fade = Math.min(1, left / 600);
     fill(255, 90, 20, 150 * fade);
     ellipse(x, y, size * flicker, size * 0.7 * flicker);
