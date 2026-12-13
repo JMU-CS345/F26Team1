@@ -14,13 +14,13 @@ let playerCol = 0;
 let playerMage = DEFAULT_MAGE_TYPE;
 let PLAYER_SIZE = 0.6;
 let PLAYER_SPEED = 0.09;
-let currentWeaponType = VAMPIRIC_SCYTHE;
+let currentWeaponType = STARTER_SWORD;
 let weaponInputPressed = false;
 let weaponWaitUntil = 0;
 let weaponAttacking = false;
 let weaponCanAttack = true;
 let spellWaitUntil = 0;
-let hitboxesVisible = true;
+let hitboxesVisible = false;
 let itemNotification = null;
 
 // Progression survives replacement of the live mage after death.
