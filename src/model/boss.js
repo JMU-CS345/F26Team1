@@ -30,8 +30,12 @@ let MINIBOSS_POOL = ["golem", "ember", "wraith"];
 
 //How much of a hit gets through in each situation
 let GOLEM_ARMOR = 0.3;        //Golem takes this much unless it is dazed
-let EMBER_BLOCK_ANGLE = 0.3;  //Ember blocks hits that come from in front of him
-let EMBER_ICE_BONUS = 2;      //Ice spells do double to Ember
+//Ember only really gets hurt by his own fireballs knocked back at him with the sword
+let EMBER_SPELL_DAMAGE = { fire: 0, ice: 1, mind: 0.5 };
+let EMBER_RETURN_DAMAGE = 60;   //One returned fireball
+let EMBER_THROW_EVERY = 2200;
+let EMBER_WINDUP = 450;
+let EMBER_KEEP_DISTANCE = 4;    //Tiles he tries to stay away from you
 let BOSS_KNOCKBACK = 0.15;    //Bosses barely move when hit
 
 //Timings in milliseconds
@@ -52,6 +56,9 @@ let ARCHMAGE_CHARGE_EVERY = 4000;
 let bossBolts = [];
 let BOLT_SPEED = 0.12;
 let BOLT_SIZE = 0.3;
+let FIREBALL_SPEED = 0.08;      //Slow enough to time a swing
+let RETURN_SPEED = 0.2;         //Fast on the way back
+let REFLECT_REACH = 1.5;        //How close a fireball has to be to the player to get hit back
 
 //Let the rest of the game know how big the bosses are and how hard they hit.
 //These maps live in enemy.js and player.js and already handle the small enemies.
@@ -166,23 +173,17 @@ function bossDamageMultiplier(boss, source, spellType, fromRow, fromCol) {
     return GOLEM_ARMOR;
   }
   if (boss.kind === "ember") {
-    if (source === "spell" && spellType === "fire") {
-      return 0;
+    if (source === "fireball") {
+      return 1;
     }
-    if (source === "spell" && spellType === "ice") {
-      return EMBER_ICE_BONUS;
-    }
-    //Hits from in front of him bounce off
-    let toHitRow = fromRow - boss.row;
-    let toHitCol = fromCol - boss.col;
-    let length = Math.sqrt(toHitRow * toHitRow + toHitCol * toHitCol);
-    if (length > 0) {
-      let dot = (toHitRow / length) * boss.facingRow + (toHitCol / length) * boss.facingCol;
-      if (dot > EMBER_BLOCK_ANGLE) {
-        return 0;
+    if (source === "spell") {
+      if (EMBER_SPELL_DAMAGE[spellType] === undefined) {
+        return 0.5;
       }
+      return EMBER_SPELL_DAMAGE[spellType];
     }
-    return 1;
+    //The sword clanks off his armor
+    return 0;
   }
   return 1;
 }
@@ -201,19 +202,58 @@ function fireBossBolt(boss, playerRow, playerCol, now) {
   if (length === 0) {
     return;
   }
+  let kind = "arcane";
+  let speed = BOLT_SPEED;
+  if (boss.kind === "wraith") {
+    kind = "shard";
+  }
+  if (boss.kind === "ember") {
+    kind = "fireball";
+    speed = FIREBALL_SPEED;
+  }
   bossBolts.push({
-    kind: boss.kind === "wraith" ? "shard" : "arcane",
+    kind: kind,
     row: boss.row,
     col: boss.col,
-    rowStep: (dRow / length) * BOLT_SPEED,
-    colStep: (dCol / length) * BOLT_SPEED,
+    rowStep: (dRow / length) * speed,
+    colStep: (dCol / length) * speed,
+    reflected: false,
     expiresAt: now + 4000
   });
 }
 
+//Knocks any fireball near the player back at the boss. Returns how many went back.
+//Called while the sword is swinging.
+function reflectBoltsNearPlayer(playerRow, playerCol, boss, now) {
+  let sent = 0;
+  for (let i = 0; i < bossBolts.length; i++) {
+    let bolt = bossBolts[i];
+    if (bolt.kind !== "fireball" || bolt.reflected) {
+      continue;
+    }
+    if (Math.abs(bolt.row - playerRow) > REFLECT_REACH || Math.abs(bolt.col - playerCol) > REFLECT_REACH) {
+      continue;
+    }
+    let dRow = boss ? boss.row - bolt.row : bolt.rowStep * -1;
+    let dCol = boss ? boss.col - bolt.col : bolt.colStep * -1;
+    let length = Math.sqrt(dRow * dRow + dCol * dCol);
+    if (length === 0) {
+      continue;
+    }
+    bolt.rowStep = (dRow / length) * RETURN_SPEED;
+    bolt.colStep = (dCol / length) * RETURN_SPEED;
+    bolt.reflected = true;
+    bolt.expiresAt = now + 4000;
+    sent++;
+  }
+  return sent;
+}
+
 //Moves every bolt. Bolts that hit a wall or run out of time go away.
 //Returns how many bolts hit the player this frame.
-function updateBossBolts(tiles, now, playerRow, playerCol, playerSize) {
+//boss and onBossHit are optional. A returned fireball that reaches the boss
+//calls onBossHit(boss, bolt) instead of hurting the player.
+function updateBossBolts(tiles, now, playerRow, playerCol, playerSize, boss, onBossHit) {
   let hits = 0;
   let kept = [];
   for (let i = 0; i < bossBolts.length; i++) {
@@ -224,6 +264,19 @@ function updateBossBolts(tiles, now, playerRow, playerCol, playerSize) {
     bolt.row += bolt.rowStep;
     bolt.col += bolt.colStep;
     if (!isWalkable(tiles, Math.floor(bolt.row), Math.floor(bolt.col))) {
+      continue;
+    }
+    if (bolt.reflected) {
+      if (boss && boss.health > 0) {
+        let bossReach = boss.scale / 2;
+        if (Math.abs(bolt.row - boss.row) < bossReach && Math.abs(bolt.col - boss.col) < bossReach) {
+          if (onBossHit) {
+            onBossHit(boss, bolt);
+          }
+          continue;
+        }
+      }
+      kept.push(bolt);
       continue;
     }
     let reach = playerSize / 2 + BOLT_SIZE / 2;
@@ -239,6 +292,26 @@ function updateBossBolts(tiles, now, playerRow, playerCol, playerSize) {
 
 function clearBossBolts() {
   bossBolts = [];
+}
+
+//Snaps the boss facing to up, down, left or right
+function snappedFacing(boss) {
+  if (Math.abs(boss.facingRow) >= Math.abs(boss.facingCol)) {
+    return { row: boss.facingRow >= 0 ? 1 : -1, col: 0 };
+  }
+  return { row: 0, col: boss.facingCol >= 0 ? 1 : -1 };
+}
+
+//Which sprite to show for the facing: front, back, left or right
+function facingName(boss) {
+  let facing = snappedFacing(boss);
+  if (facing.row === 1) {
+    return "front";
+  }
+  if (facing.row === -1) {
+    return "back";
+  }
+  return facing.col === 1 ? "right" : "left";
 }
 
 //Turns the boss a little toward the player. Ember turns slowly so you can get behind him.
@@ -344,10 +417,38 @@ function updateBoss(boss, playerRow, playerCol, now, canStand, otherEnemiesAlive
   }
 
   if (boss.kind === "ember") {
-    turnToward(boss, playerRow, playerCol, 0.03);
-    let next = stepToward(boss, playerRow, playerCol, info.speed);
-    result.row = next.row;
-    result.col = next.col;
+    //Faces you so the sprite shows where the next throw is coming from
+    turnToward(boss, playerRow, playerCol, 0.12);
+    boss.facing = facingName(boss);
+    if (boss.mode === "windup") {
+      if (now >= boss.modeUntil) {
+        boss.mode = "walk";
+        fireBossBolt(boss, playerRow, playerCol, now);
+        boss.nextShotAt = now + EMBER_THROW_EVERY;
+      }
+      return result;
+    }
+    if (boss.nextShotAt === 0) {
+      boss.nextShotAt = now + 1000;
+    }
+    if (now >= boss.nextShotAt) {
+      boss.mode = "windup";
+      boss.modeUntil = now + EMBER_WINDUP;
+      return result;
+    }
+    //Hangs back at throwing range, closes in if you run, backs off if you rush him
+    let dRow = playerRow - boss.row;
+    let dCol = playerCol - boss.col;
+    let distance = Math.sqrt(dRow * dRow + dCol * dCol);
+    if (distance > EMBER_KEEP_DISTANCE + 1) {
+      let next = stepToward(boss, playerRow, playerCol, info.speed);
+      result.row = next.row;
+      result.col = next.col;
+    } else if (distance < EMBER_KEEP_DISTANCE - 1) {
+      let next = stepToward(boss, boss.row - dRow, boss.col - dCol, info.speed * 0.6);
+      result.row = next.row;
+      result.col = next.col;
+    }
     return result;
   }
 

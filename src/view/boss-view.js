@@ -8,6 +8,11 @@ function loadBossImages() {
   for (let kind in BOSS_KINDS) {
     enemyImages[kind] = loadImage("assets/boss-" + kind + ".png");
   }
+  //Ember has a picture for each way he can face so you can see his visor
+  let sides = ["back", "left", "right"];
+  for (let i = 0; i < sides.length; i++) {
+    enemyImages["ember-" + sides[i]] = loadImage("assets/boss-ember-" + sides[i] + ".png");
+  }
 }
 
 //Shards and arcane bolts flying at the player
@@ -19,7 +24,17 @@ function drawBossBolts() {
     let bolt = bossBolts[i];
     let x = tileToPixelX(bolt.col);
     let y = tileToPixelY(bolt.row);
-    if (bolt.kind === "shard") {
+    if (bolt.kind === "fireball") {
+      //Orange on the way out, white hot on the way back
+      fill(255, 110, 20);
+      ellipse(x, y, size * 2.2, size * 2.2);
+      if (bolt.reflected) {
+        fill(255, 255, 255);
+      } else {
+        fill(255, 220, 90);
+      }
+      ellipse(x, y, size * 1.2, size * 1.2);
+    } else if (bolt.kind === "shard") {
       fill(190, 235, 255);
       triangle(x, y - size, x - size * 0.5, y + size * 0.5, x + size * 0.5, y + size * 0.5);
       fill(255);

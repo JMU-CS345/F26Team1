@@ -18,6 +18,10 @@ function drawRoomEnemies(room) {
 
 function drawEnemy(x, y, enemy) {
   let img = enemyImages[enemy.type];
+  //Enemies with a facing use the picture for that side when there is one
+  if (enemy.facing && enemyImages[enemy.type + "-" + enemy.facing]) {
+    img = enemyImages[enemy.type + "-" + enemy.facing];
+  }
   let size = getTileSize() * ENEMY_SCALE;
   //Bosses are drawn bigger than one tile
   if (enemy.scale) {

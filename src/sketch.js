@@ -25,6 +25,7 @@ let hitboxesVisible = false;
 const progression = new Progression();
 let player = makePlayer();
 
+
 //Boss rooms. The intro box pauses the game until you press Enter.
 let lairIntroOpen = false;
 let previousPlayerRow = 0;
@@ -52,6 +53,7 @@ function preload() {
   loadBossImages();
   loadDecorImages();
   loadHeartImages();
+  loadStoryImages();
   preloadTown();
   preloadShops();
 
@@ -100,6 +102,7 @@ function draw() {
           for (const enemy of currentRoom.enemies) enemy.weaponOverlapping = false;
         }
         if (weaponAttacking) checkWeaponEnemyContact();
+        if (weaponAttacking) reflectBoltsNearPlayer(playerRow, playerCol, findBoss(currentRoom), millis());
         drawEnemyMovement();
         checkEnemyPlayerContact();
       }
@@ -107,7 +110,8 @@ function draw() {
 
     //Boss bolts fly even while the player is safe, they just do not land
     if (screen === "game" && !developerMenu && !lairIntroOpen) {
-      let boltHits = updateBossBolts(currentRoom.tiles, millis(), playerRow, playerCol, PLAYER_SIZE);
+      let boltHits = updateBossBolts(currentRoom.tiles, millis(), playerRow, playerCol, PLAYER_SIZE,
+        findBoss(currentRoom), hitBossWithFireball);
       if (boltHits > 0) {
         hurtPlayer(player, 1, millis());
         if (isPlayerDead(player)) {
@@ -142,6 +146,8 @@ function draw() {
         drawLairIntro(findBoss(currentRoom));
       }
     }
+  } else if (screen === "intro") {
+    drawStoryIntro(millis());
   } else if (screen === "town") {
     drawTown();
   } else if (screen === "victory") {
@@ -310,6 +316,15 @@ function beginDungeonOne() {
   finishedThreeDungeons = false;
   portalConfirmationOpen = false;
   portalNeedsExit = false;
+  closeStoryDialog();
+  //Every run opens with the story. Enter turns the pages, Escape skips it.
+  startIntro(millis());
+  screen = "intro";
+}
+
+//Called when the intro ends or gets skipped. Dungeon 1 starts here.
+function finishIntro() {
+  skipIntro();
   startDungeon();
   screen = "game";
 }
@@ -398,6 +413,16 @@ function hitEnemyWithSpell(enemy, spell, now) {
   if (enemy.isBoss) {
     softenBossKnockback(enemy);
   }
+}
+
+//A fireball the player knocked back has reached the boss
+function hitBossWithFireball(boss, bolt) {
+  let amount = EMBER_RETURN_DAMAGE * bossDamageMultiplier(boss, "fireball", null, bolt.row, bolt.col);
+  if (amount === 0) {
+    return;
+  }
+  damageEnemy(boss, bolt.row, bolt.col, millis(), amount);
+  softenBossKnockback(boss);
 }
 
 //Check if each enemy is being hit by the weapon.
@@ -501,6 +526,16 @@ function mouseClicked() {
     clickInterface(shopFrame);
     return;
   }
+  if (storyDialog) {
+    advanceStoryDialog();
+    return;
+  }
+  if (screen === "intro") {
+    if (advanceIntro(millis())) {
+      finishIntro();
+    }
+    return;
+  }
   if (screen === "town" && portalConfirmationOpen) {
     let choice = getPortalDialogChoice(mouseX, mouseY);
     if (choice === "yes") {
@@ -562,6 +597,26 @@ function keyPressed(event) {
     if (keyCode === ESCAPE) closeShop();
     return false;
   }
+  //Enter turns the page of a story dialog, Escape skips it
+  if (storyDialog) {
+    if (keyCode === ENTER) {
+      advanceStoryDialog();
+    } else if (keyCode === ESCAPE) {
+      closeStoryDialog();
+    }
+    return false;
+  }
+  //Enter turns the intro pages, Escape skips the whole thing
+  if (screen === "intro") {
+    if (keyCode === ENTER) {
+      if (advanceIntro(millis())) {
+        finishIntro();
+      }
+    } else if (keyCode === ESCAPE) {
+      finishIntro();
+    }
+    return false;
+  }
   // The modal pauses the town. Enter accepts, Escape cancels.
   if (screen === "town" && portalConfirmationOpen) {
     if (keyCode === ENTER) {
@@ -603,7 +658,9 @@ function keyPressed(event) {
   if (testMode && (key === "n" || key === "N")) {
     if (screen === "game") {
       finishDungeon();
-    } else if (screen === "town") {
+    } else if (screen === "intro") {
+    drawStoryIntro(millis());
+  } else if (screen === "town") {
       useTownPortal(true);
     }
   }
