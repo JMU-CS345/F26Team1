@@ -10,6 +10,27 @@ describe("spawnEnemies", function () {
       expect(ENEMY_TYPES).toContain(enemies[i].type);
       expect(enemies[i].health).toBe(100);
       expect(enemies[i].maxHealth).toBe(enemies[i].health);
+      expect(enemies[i].speedMultiplier).toBe(1);
+    }
+  });
+
+  it("scales enemy health and speed by dungeon", function () {
+    let dungeon = generateDungeon(12);
+    let room = dungeon.rooms[dungeon.startRow][dungeon.startCol];
+    let dungeonTwoEnemies = spawnEnemies(
+      room, MIDDLE_ROW + 0.5, MIDDLE_COL + 0.5, 2);
+    let dungeonThreeEnemies = spawnEnemies(
+      room, MIDDLE_ROW + 0.5, MIDDLE_COL + 0.5, 3);
+
+    for (let i = 0; i < dungeonTwoEnemies.length; i++) {
+      expect(dungeonTwoEnemies[i].health).toBe(200);
+      expect(dungeonTwoEnemies[i].maxHealth).toBe(200);
+      expect(dungeonTwoEnemies[i].speedMultiplier).toBe(1.3);
+    }
+    for (let i = 0; i < dungeonThreeEnemies.length; i++) {
+      expect(dungeonThreeEnemies[i].health).toBe(300);
+      expect(dungeonThreeEnemies[i].maxHealth).toBe(300);
+      expect(dungeonThreeEnemies[i].speedMultiplier).toBe(1.5);
     }
   });
 

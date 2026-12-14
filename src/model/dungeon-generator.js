@@ -58,6 +58,7 @@ function makeRoom(gridRow, gridCol) {
     decor: [],
     isStart: false,
     isExit: false,
+    visited: false,
   };
   return room;
 }
@@ -86,7 +87,7 @@ function isOnGrid(row, col) {
 
 //Builds a whole dungeon. Give it a seed to get the same dungeon back,
 //or leave the seed out for a random one.
-function generateDungeon(seed) {
+function generateDungeon(seed, level = 1) {
   if (seed === undefined) {
     seed = Math.floor(Math.random() * 1000000);
   }
@@ -175,6 +176,12 @@ function generateDungeon(seed) {
       if (rooms[r][c] !== null) {
         addRoomDecor(rooms[r][c], theme);
       }
+    }
+  }
+
+  for (const row of rooms) {
+    for (const room of row) {
+      if (room) placeRoomLoot(room, level, seed);
     }
   }
 

@@ -1,5 +1,4 @@
 //Game over screen. Shows up when the mage runs out of hearts.
-//The mage recovers in a village before retrying the dungeon.
 //Uses the button helpers from endScreens.js so it matches the other screens.
 
 let gameOverStartedAt = 0;
@@ -15,7 +14,7 @@ function beginGameOver(dungeonNumber) {
 //Where the back button sits
 function getGameOverButton() {
   let buttonWidth = min(260, width * 0.3);
-  return { x: width / 2, y: height * 0.66, w: buttonWidth, h: 62 };
+  return { x: width / 2, y: height * 0.72, w: buttonWidth, h: 62 };
 }
 
 function clickedGameOverButton(x, y) {
@@ -30,6 +29,7 @@ function drawGameOverScreen() {
   let alpha = min(255, elapsed / 4);
 
   push();
+  noStroke();
   textAlign(CENTER, CENTER);
   textFont("Georgia");
   textStyle(BOLD);
@@ -40,11 +40,15 @@ function drawGameOverScreen() {
   fill(223, 213, 224, alpha);
   textStyle(NORMAL);
   textSize(min(24, width * 0.028));
-  text("Shop for upgrades, weapons, and spells. Then try again.",
+  text("You lost your gold, loot, and purchased gear.",
     width / 2, height * 0.54);
+  text("Restart Dungeon 1 with your stats and starter gear.",
+    width / 2, height * 0.60);
+  textSize(min(18, width * 0.025));
+  text("Run time  " + runTimeLabel(), width / 2, height * 0.23);
   pop();
 
   if (elapsed > 600) {
-    drawFantasyButton("Return to Village", getGameOverButton());
+    drawFantasyButton("Restart Run", getGameOverButton());
   }
 }
