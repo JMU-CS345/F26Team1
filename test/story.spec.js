@@ -44,6 +44,20 @@ describe("intro", function () {
     expect(advanceIntro(now)).toBe(true);
   });
 
+  it("the walk into the cave plays itself out and then the intro is over", function () {
+    startIntro(0);
+    while (currentIntroPanel().key !== "cave") {
+      advanceIntro(60000 * (intro.panel + 1));
+    }
+    let start = intro.startedAt;
+    expect(introAutoDone(start + 100)).toBe(false);
+    expect(introWalkProgress(start + INTRO_WALK_TIME / 2)).toBeCloseTo(0.5, 5);
+    expect(introWalkProgress(start + INTRO_WALK_TIME + 1000)).toBe(1);
+    expect(introAutoDone(start + 4200)).toBe(true);
+    skipIntro();
+    expect(introAutoDone(1)).toBe(false);
+  });
+
   it("can be skipped", function () {
     startIntro(0);
     skipIntro();
@@ -105,5 +119,62 @@ describe("story dialog", function () {
     closeStoryDialog();
     expect(currentStoryPage()).toBe(null);
     expect(advanceStoryDialog()).toBe(true);
+  });
+});
+
+describe("ending", function () {
+  it("walks to the choice, locks it in, and plays that ending to the credits", function () {
+    startEnding(0);
+    expect(currentEndingPanel().key).toBe("over");
+    let now = 0;
+    while (currentEndingPanel().key !== "choice") {
+      now += 60000;
+      advanceEnding(now);
+    }
+    endingPick = "break";
+    expect(advanceEnding(now)).toBe(false);
+    expect(ending.choice).toBe("break");
+    expect(currentEndingPanel().key).toBe("break");
+    //Cannot choose twice
+    expect(chooseEnding("keep", now)).toBe(false);
+    now += 60000;
+    expect(advanceEnding(now)).toBe(false);
+    expect(currentEndingPanel().key).toBe("home");
+    now += 60000;
+    expect(advanceEnding(now)).toBe(true);
+    expect(currentEndingPanel()).toBe(null);
+  });
+
+  it("keep makes the mage grow a size at a time and the three kneel", function () {
+    startEnding(0);
+    let now = 0;
+    while (currentEndingPanel().key !== "choice") {
+      now += 60000;
+      advanceEnding(now);
+    }
+    chooseEnding("keep", now);
+    expect(currentEndingPanel().key).toBe("keep");
+    expect(endingGrowth(now)).toBe(1);
+    expect(endingKneel(now)).toBe(0);
+    expect(endingGrowth(now + ENDING_GROW_STEP)).toBe(2);
+    expect(endingGrowth(now + ENDING_GROW_STEP * 5)).toBe(3);
+    expect(endingKneel(now + ENDING_GROW_STEP * 5)).toBe(1);
+    expect(endingShatter(now)).toBe(0);
+    skipEnding();
+    expect(currentEndingPanel()).toBe(null);
+  });
+
+  it("break shatters the stone over the first panel", function () {
+    startEnding(0);
+    let now = 0;
+    while (currentEndingPanel().key !== "choice") {
+      now += 60000;
+      advanceEnding(now);
+    }
+    chooseEnding("break", now);
+    expect(endingShatter(now)).toBe(0);
+    expect(endingShatter(now + 750)).toBeCloseTo(0.5, 5);
+    expect(endingShatter(now + 5000)).toBe(1);
+    skipEnding();
   });
 });

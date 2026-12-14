@@ -37,7 +37,8 @@ let EMBER_THROW_EVERY = 2200;
 let EMBER_WINDUP = 450;
 let EMBER_KEEP_DISTANCE = 4;    //Tiles he tries to stay away from you
 let EMBER_SPEEDUP = 0.2;        //Every return makes the next throw this much faster
-let EMBER_DOUBLE_THROW_HEALTH = 0.5;  //Below this he throws two at once (dungeon 1 only)
+let EMBER_DOUBLE_THROW_HEALTH = 0.25; //Below this he throws two at once (dungeon 1 only)
+let FIREBALL_LIFE = 2800;       //A fireball burns out after this long
 let FIREBALL_TURN = 0.028;      //Radians per frame a fireball can bend toward you
 let FIRE_PATCH_TIME = 3000;     //A dodged fireball burns the floor this long (dungeon 2 and up)
 let FIRE_PATCH_SIZE = 1.1;      //Tiles across
@@ -237,7 +238,7 @@ function fireBossBolt(boss, playerRow, playerCol, now) {
     //Fireballs bend toward you, and burn the floor if you dodge them in a later dungeon
     homing: kind === "fireball",
     burns: kind === "fireball" && boss.dungeonNumber >= 2,
-    expiresAt: now + 4000
+    expiresAt: now + (kind === "fireball" ? FIREBALL_LIFE : 4000)
   });
 }
 
@@ -258,7 +259,7 @@ function emberThrow(boss, playerRow, playerCol, now) {
       reflected: false,
       homing: true,
       burns: first.burns,
-      expiresAt: now + 4000
+      expiresAt: now + FIREBALL_LIFE
     });
     //The first one flies straight so the pair is readable
     first.homing = false;

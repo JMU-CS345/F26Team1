@@ -97,7 +97,7 @@ function drawBossEffects(room) {
       ellipse(x + Math.cos(angle) * size * 0.35, y - size * 0.55 + Math.sin(angle) * size * 0.1, 8, 8);
     }
   }
-  if (boss.mode === "windup") {
+  if (boss.mode === "windup" && boss.kind === "golem") {
     //Warning flash before a charge
     noFill();
     stroke(255, 80, 60, 120 + 100 * Math.sin(gameMillis() / 60));

@@ -6,17 +6,41 @@
 let INTRO_PANELS = [
   { key: "lesson", text: "Vael taught the four of us in his tower. Brann, Sera, Lio, and me." },
   { key: "tower", text: "Then one night he found the Heartstone, and the tower did not sleep." },
-  { key: "study", text: "He said it would make us stronger. The others believed him. I did not trust the stone." },
-  { key: "locks", text: "By morning they were gone. He had turned them into monsters and sealed each one deep in the dungeons." },
-  { key: "door", text: "He forgot the one who refused it. The stone did not. A piece of it is in me now, and it wants him." },
-  { key: "title", text: "" }
+  { key: "study", text: "He said it would make us stronger. I watched it feed on them. I was the only one who said no." },
+  { key: "locks", text: "By morning they were gone. He had chained what was left of them in the dungeons under the hills." },
+  { key: "door", text: "He had no use for the one who said no. His mistake. What it took from them, I am taking back." },
+  { key: "title", text: "" },
+  //The walk into the first dungeon. Plays itself out, then the game starts.
+  { key: "cave", text: "The first of them was under the hills north of the tower.", auto: 4200 }
 ];
+let INTRO_WALK_TIME = 3400;    //How long the mage takes to reach the cave
 let INTRO_TYPE_SPEED = 36;     //letters per second
 let INTRO_FADE_TIME = 400;     //fade in from black at the start of a panel
 let HEARTBEAT_PERIOD = 1150;
 
+//The ending. Plays after the archmage, before the credits. You choose what to do with the stone.
+let ENDING_PANELS = [
+  { key: "over", text: "It was over. Vael was gone, and the stone lay on the floor, still beating." },
+  { key: "over", text: "I could feel what it was offering." },
+  { key: "over", text: "Keep it, and I would be stronger than he ever was. Break it, and they come back." },
+  { key: "choice", text: "" }
+];
+let KEEP_PANELS = [
+  { key: "keep", text: "I picked it up. It was warm, and it knew my name." },
+  { key: "keepEnd", text: "It never needed Vael. It only needed hands. Now it has mine." }
+];
+let BREAK_PANELS = [
+  { key: "break", text: "I broke it. It screamed, or maybe I did." },
+  { key: "home", text: "We walked home." }
+];
+let ENDING_GROW_STEP = 1600;   //Milliseconds between each size the mage grows on the keep ending
+
 //The intro that is playing right now, or null
 let intro = null;
+//The ending that is playing right now, or null
+let ending = null;
+//Which button is lit on the choice panel
+let endingPick = "keep";
 
 function startIntro(now) {
   intro = { panel: 0, startedAt: now };
@@ -41,15 +65,49 @@ function introPanelTime(now) {
   return now - intro.startedAt;
 }
 
-//How many letters of the panel text should be on screen
-function introTypedCount(now) {
-  let panel = currentIntroPanel();
-  if (panel === null) {
+//--- Typing helpers shared by the intro and the ending. A show is { panels, panel, startedAt }.
+
+function showTypedCount(show, now) {
+  if (show === null) {
     return 0;
   }
-  let typingTime = introPanelTime(now) - INTRO_FADE_TIME;
+  let panel = show.panels[show.panel];
+  let typingTime = now - show.startedAt - INTRO_FADE_TIME;
   let count = Math.floor(typingTime * INTRO_TYPE_SPEED / 1000);
   return Math.max(0, Math.min(panel.text.length, count));
+}
+
+function showTextDone(show, now) {
+  if (show === null) {
+    return true;
+  }
+  return showTypedCount(show, now) >= show.panels[show.panel].text.length;
+}
+
+//Enter. Finishes the typing first, then turns the page. Returns true when the show is over.
+function advanceShow(show, now) {
+  if (show === null) {
+    return true;
+  }
+  let panel = show.panels[show.panel];
+  if (!showTextDone(show, now)) {
+    show.startedAt = now - INTRO_FADE_TIME - panel.text.length * 1000 / INTRO_TYPE_SPEED - 1;
+    return false;
+  }
+  show.panel++;
+  if (show.panel >= show.panels.length) {
+    return true;
+  }
+  show.startedAt = now;
+  return false;
+}
+
+//How many letters of the panel text should be on screen
+function introTypedCount(now) {
+  if (intro === null) {
+    return 0;
+  }
+  return showTypedCount({ panels: INTRO_PANELS, panel: intro.panel, startedAt: intro.startedAt }, now);
 }
 
 function introTypedText(now) {
@@ -61,31 +119,152 @@ function introTypedText(now) {
 }
 
 function introTextDone(now) {
-  let panel = currentIntroPanel();
-  if (panel === null) {
+  if (intro === null) {
     return true;
   }
-  return introTypedCount(now) >= panel.text.length;
+  return showTextDone({ panels: INTRO_PANELS, panel: intro.panel, startedAt: intro.startedAt }, now);
 }
 
-//Enter. Finishes the typing first, then turns the page.
 //Returns true when the intro is over and the game should start.
 function advanceIntro(now) {
   if (intro === null) {
     return true;
   }
-  let panel = currentIntroPanel();
-  if (!introTextDone(now)) {
-    intro.startedAt = now - INTRO_FADE_TIME - panel.text.length * 1000 / INTRO_TYPE_SPEED - 1;
+  let show = { panels: INTRO_PANELS, panel: intro.panel, startedAt: intro.startedAt };
+  let over = advanceShow(show, now);
+  intro.panel = show.panel;
+  intro.startedAt = show.startedAt;
+  if (over) {
+    intro = null;
+  }
+  return over;
+}
+
+//--- The ending
+
+function startEnding(now) {
+  ending = { panels: ENDING_PANELS.slice(), panel: 0, startedAt: now, choice: null };
+  endingPick = "keep";
+}
+
+function skipEnding() {
+  ending = null;
+}
+
+function currentEndingPanel() {
+  if (ending === null) {
+    return null;
+  }
+  return ending.panels[ending.panel];
+}
+
+function endingPanelTime(now) {
+  if (ending === null) {
+    return 0;
+  }
+  return now - ending.startedAt;
+}
+
+function endingTypedText(now) {
+  let panel = currentEndingPanel();
+  if (panel === null) {
+    return "";
+  }
+  return panel.text.substring(0, showTypedCount(ending, now));
+}
+
+function endingTextDone(now) {
+  return showTextDone(ending, now);
+}
+
+//Locks in keep or break and adds that ending's panels. Does nothing off the choice panel.
+function chooseEnding(choice, now) {
+  let panel = currentEndingPanel();
+  if (panel === null || panel.key !== "choice" || ending.choice !== null) {
     return false;
   }
-  intro.panel++;
-  if (intro.panel >= INTRO_PANELS.length) {
-    intro = null;
+  ending.choice = choice;
+  let extra = choice === "keep" ? KEEP_PANELS : BREAK_PANELS;
+  ending.panels = ending.panels.concat(extra);
+  ending.panel++;
+  ending.startedAt = now;
+  return true;
+}
+
+//Enter. On the choice panel it picks what is lit. Returns true when the ending is over.
+function advanceEnding(now) {
+  if (ending === null) {
     return true;
   }
-  intro.startedAt = now;
-  return false;
+  let panel = currentEndingPanel();
+  if (panel.key === "choice") {
+    chooseEnding(endingPick, now);
+    return false;
+  }
+  let over = advanceShow(ending, now);
+  if (over) {
+    ending = null;
+  }
+  return over;
+}
+
+//How many sizes the mage has grown on the keep panel, 1 to 3
+function endingGrowth(now) {
+  let panel = currentEndingPanel();
+  if (panel === null) {
+    return 1;
+  }
+  if (panel.key === "keepEnd") {
+    return 3;
+  }
+  if (panel.key !== "keep") {
+    return 1;
+  }
+  return Math.min(3, 1 + Math.floor(endingPanelTime(now) / ENDING_GROW_STEP));
+}
+
+//How far the three have come forward and knelt on the keep panel, 0 to 1
+function endingKneel(now) {
+  let panel = currentEndingPanel();
+  if (panel === null) {
+    return 0;
+  }
+  if (panel.key === "keepEnd") {
+    return 1;
+  }
+  if (panel.key !== "keep") {
+    return 0;
+  }
+  return Math.max(0, Math.min(1, (endingPanelTime(now) - 800) / (ENDING_GROW_STEP * 2)));
+}
+
+//How far the stone has shattered and the three have come back on the break panel, 0 to 1
+function endingShatter(now) {
+  let panel = currentEndingPanel();
+  if (panel === null) {
+    return 0;
+  }
+  if (panel.key === "home") {
+    return 1;
+  }
+  if (panel.key !== "break") {
+    return 0;
+  }
+  return Math.max(0, Math.min(1, endingPanelTime(now) / 1500));
+}
+
+//True when a panel that plays itself has run its course
+function introAutoDone(now) {
+  let panel = currentIntroPanel();
+  if (panel === null || !panel.auto) {
+    return false;
+  }
+  return introPanelTime(now) >= panel.auto;
+}
+
+//How far along the walk to the cave is, 0 to 1
+function introWalkProgress(now) {
+  return Math.max(0, Math.min(1, introPanelTime(now) / INTRO_WALK_TIME));
 }
 
 //Two thumps then a rest, like a real one. 0 to 1.

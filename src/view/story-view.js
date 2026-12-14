@@ -8,10 +8,11 @@ let storyImages = {};
 
 //Call this from preload() in sketch.js
 function loadStoryImages() {
-  let panels = ["lesson", "tower", "study", "locks", "door"];
+  let panels = ["lesson", "tower", "study", "locks", "door", "cave"];
   for (let i = 0; i < panels.length; i++) {
     storyImages[panels[i]] = loadImage("assets/story/intro-" + panels[i] + ".png");
   }
+  storyImages.room = loadImage("assets/story/ending-room.png");
   storyImages.brann = loadImage("assets/story/brann.png");
   storyImages.sera = loadImage("assets/story/sera.png");
   storyImages.lio = loadImage("assets/story/lio.png");
@@ -53,6 +54,8 @@ function drawStoryIntro(now) {
     drawDoorPanel(now, beat, elapsed);
   } else if (panel.key === "title") {
     drawTitlePanel(now, beat, elapsed);
+  } else if (panel.key === "cave") {
+    drawCavePanel(now, beat, elapsed);
   }
 
   //Text box
@@ -82,6 +85,214 @@ function drawStoryIntro(now) {
     rect(0, 0, INTRO_WIDTH, INTRO_HEIGHT);
   }
   pop();
+}
+
+//--- The ending
+
+//Where the two choice buttons sit, in panel pixels
+function endingButtons() {
+  return {
+    keep: { x: 28, y: 110, w: 100, h: 20 },
+    break: { x: 147, y: 110, w: 100, h: 20 }
+  };
+}
+
+//Which button a mouse position lands on, in screen pixels. null if neither.
+function endingButtonAt(mx, my) {
+  let s = introScale();
+  let offsetX = Math.floor((width - INTRO_WIDTH * s) / 2);
+  let offsetY = Math.floor((height - INTRO_HEIGHT * s) / 2);
+  let px = (mx - offsetX) / s;
+  let py = (my - offsetY) / s;
+  let buttons = endingButtons();
+  for (let name in buttons) {
+    let b = buttons[name];
+    if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
+      return name;
+    }
+  }
+  return null;
+}
+
+function drawStoryEnding(now) {
+  let panel = currentEndingPanel();
+  if (panel === null) {
+    return;
+  }
+  let s = introScale();
+  let offsetX = Math.floor((width - INTRO_WIDTH * s) / 2);
+  let offsetY = Math.floor((height - INTRO_HEIGHT * s) / 2);
+  let beat = heartbeat(now);
+  let elapsed = endingPanelTime(now);
+
+  background(0);
+  push();
+  translate(offsetX, offsetY);
+  scale(s);
+  imageMode(CORNER);
+  rectMode(CORNER);
+  noStroke();
+
+  if (panel.key === "over" || panel.key === "choice") {
+    drawEndingRoom(now, beat, panel.key === "choice");
+  } else if (panel.key === "keep" || panel.key === "keepEnd") {
+    drawKeepPanel(now, beat);
+  } else {
+    drawBreakPanel(now);
+  }
+
+  if (panel.text) {
+    fill(0, 0, 0, 185);
+    rect(0, INTRO_HEIGHT - 32, INTRO_WIDTH, 32);
+    fill(235);
+    textAlign(LEFT, TOP);
+    textSize(8.5);
+    textStyle(NORMAL);
+    text(endingTypedText(now), 9, INTRO_HEIGHT - 28, INTRO_WIDTH - 18, 28);
+    if (endingTextDone(now) && Math.floor(now / 500) % 2 === 0) {
+      fill(160);
+      textSize(5.5);
+      textAlign(RIGHT, BOTTOM);
+      text("Enter", INTRO_WIDTH - 8, INTRO_HEIGHT - 3);
+    }
+  }
+  if (elapsed < INTRO_FADE_TIME) {
+    fill(0, 0, 0, 255 * (1 - elapsed / INTRO_FADE_TIME));
+    rect(0, 0, INTRO_WIDTH, INTRO_HEIGHT);
+  }
+  pop();
+}
+
+//The stone on the floor
+function drawHeartstone(x, y, beat, size) {
+  drawBloom(x, y, 255, 40, 80, [[(26 + 10 * beat) * size, 35], [16 * size, 70], [9 * size, 130]]);
+  stroke(90, 10, 40);
+  strokeWeight(1);
+  fill(255, 70, 110);
+  quad(x, y - 6 * size, x + 5 * size, y, x, y + 6 * size, x - 5 * size, y);
+  noStroke();
+  fill(255, 220, 235);
+  quad(x, y - 3 * size, x + 2 * size, y, x, y + 3 * size, x - 2 * size, y);
+}
+
+//Vael's room at dawn, the mage standing over the stone
+function drawEndingRoom(now, beat, withButtons) {
+  image(storyImages.room, 0, 0);
+  let img = mageImages[playerMage];
+  if (img) {
+    image(img, 70, 112, 30, 43, 0, 0, 30, 43);
+  }
+  drawHeartstone(123, 151, beat, 1);
+  drawVignette(0.2 * beat);
+  if (withButtons) {
+    let buttons = endingButtons();
+    let labels = { keep: "Keep the stone", break: "Break the stone" };
+    for (let name in buttons) {
+      let b = buttons[name];
+      let lit = endingPick === name;
+      stroke(230, 190, 70);
+      strokeWeight(1);
+      fill(lit ? 120 : 40, lit ? 40 : 20, lit ? 70 : 40, 235);
+      rect(b.x, b.y, b.w, b.h);
+      noStroke();
+      fill(240, 230, 240);
+      textAlign(CENTER, CENTER);
+      textSize(8.5);
+      text(labels[name], b.x + b.w / 2, b.y + b.h / 2);
+    }
+  }
+}
+
+//Keep. The mage grows a size at a time, the three come forward and kneel, lightning up the walls.
+function drawKeepPanel(now, beat) {
+  image(storyImages.room, 0, 0);
+  let grow = endingGrowth(now);
+  let kneel = endingKneel(now);
+  let bosses = [enemyImages.golem, enemyImages.ember, enemyImages.wraith];
+  let startX = [30, 100, 210];
+  let shift = [18, -40, -24];
+  for (let i = 0; i < 3; i++) {
+    if (!bosses[i]) continue;
+    let x = startX[i] + shift[i] * kneel;
+    let y = 72 + 44 * kneel;
+    let h = kneel > 0.8 ? 28 : 36;
+    tint(26 + (255 - 26) * kneel, 14 + (255 - 14) * kneel, 30 + (255 - 30) * kneel);
+    image(bosses[i], x, y, 36, h, 0, 0, 32, Math.round(32 * h / 36));
+    noTint();
+  }
+  let img = mageImages[playerMage];
+  let mx = 137 - 15 * grow;
+  let my = 150 - 43 * grow + 6;
+  if (img) {
+    image(img, mx, my, 30 * grow, 43 * grow, 0, 0, 30, 43);
+    if (grow >= 2 || endingPanelTime(now) > ENDING_GROW_STEP * 0.5) {
+      //Red eyes
+      fill(255, 60, 80);
+      rect(mx + 10 * grow, my + 19 * grow, 2 * grow, grow);
+      rect(mx + 16 * grow, my + 19 * grow, 2 * grow, grow);
+    }
+  }
+  let cx = mx + 15 * grow;
+  let cy = my + 24 * grow;
+  drawBloom(cx, cy, 255, 60, 110, [[(14 + 8 * beat) * grow * 0.7, 40], [8 * grow * 0.7, 90], [3 * grow, 200]]);
+  //A flash on each growth step
+  let sinceStep = endingPanelTime(now) % ENDING_GROW_STEP;
+  if (currentEndingPanel().key === "keep" && grow > 1 && sinceStep < 120) {
+    fill(255, 220, 240, 120 * (1 - sinceStep / 120));
+    rect(0, 0, INTRO_WIDTH, INTRO_HEIGHT);
+  }
+  if (grow >= 3 && now % 420 < 170) {
+    let bolt = seededRandom(Math.floor(now / 420) + 5);
+    stroke(255, 200, 225);
+    strokeWeight(1);
+    let ends = [[20, 6], [260, 14], [120, 0], [275, 100], [0, 120]];
+    for (let k = 0; k < 3; k++) {
+      let end = ends[Math.floor(bolt() * ends.length)];
+      let px = cx;
+      let py = cy;
+      for (let i = 1; i <= 6; i++) {
+        let t = i / 6;
+        let nx = i === 6 ? end[0] : cx + (end[0] - cx) * t + (bolt() - 0.5) * 14;
+        let ny = i === 6 ? end[1] : cy + (end[1] - cy) * t + (bolt() - 0.5) * 10;
+        line(px, py, nx, ny);
+        px = nx;
+        py = ny;
+      }
+    }
+    noStroke();
+  }
+  drawVignette((0.3 + 0.2 * grow) * beat);
+}
+
+//Break. The stone bursts into shards, the three fade back in as themselves.
+function drawBreakPanel(now) {
+  image(storyImages.room, 0, 0);
+  let t = endingShatter(now);
+  let r = seededRandom(4);
+  for (let k = 0; k < 18; k++) {
+    let a = r() * Math.PI * 2;
+    let dist = t * (20 + r() * 50);
+    if (t < 1) {
+      fill(255, 120, 160, 255 * (1 - t));
+      rect(Math.floor(123 + Math.cos(a) * dist), Math.floor(151 + Math.sin(a) * dist * 0.6 - t * 10), 1, 1);
+    }
+  }
+  if (t < 1) {
+    push();
+    drawHeartstone(123, 151, 0, 1 - t);
+    pop();
+  }
+  let friends = [storyImages.brann, storyImages.sera, storyImages.lio];
+  for (let i = 0; i < 3; i++) {
+    if (!friends[i]) continue;
+    tint(255, 255 * t);
+    image(friends[i], 150 + i * 34, 112);
+    noTint();
+  }
+  let img = mageImages[playerMage];
+  if (img) {
+    image(img, 100, 112, 30, 43, 0, 0, 30, 43);
+  }
 }
 
 //Soft glow made of rings. rings is a list of [radius, alpha].
@@ -269,6 +480,36 @@ function drawDoorPanel(now, beat, elapsed) {
   let grow = Math.min(1, elapsed / 2000);
   drawBloom(mx + 30, my + 60, 255, 150, 190, [[(20 + 12 * beat) * grow, 50], [12 * grow, 120], [5 * grow, 230]]);
   drawVignette(0.7 * beat * grow);
+}
+
+//The mage walks up the path and into the cave. The screen goes dark as they step in.
+function drawCavePanel(now, beat, elapsed) {
+  image(storyImages.cave, 0, 0);
+  let t = introWalkProgress(now);
+  let startX = 20;
+  let endX = 206;
+  let x = startX + (endX - startX) * t;
+  let y = 135 - 18 * t;
+  let img = mageImages[playerMage];
+  if (img) {
+    //Side view frames face left on the sheet, so flip to walk right.
+    //They fade into the dark of the cave over the last stretch.
+    let frame = t < 1 ? Math.floor(now / 150) % 4 : 0;
+    push();
+    if (t > 0.78) {
+      tint(255, 255 * Math.max(0, 1 - (t - 0.78) / 0.22));
+    }
+    translate(x + 30, 0);
+    scale(-1, 1);
+    image(img, 0, y, 30, 43, frame * 30, 86, 30, 43);
+    noTint();
+    pop();
+  }
+  drawBloom(212, 144, 255, 60, 110, [[8 + 4 * beat, 30], [4, 70]]);
+  if (elapsed > INTRO_WALK_TIME) {
+    fill(0, 0, 0, 255 * Math.min(1, (elapsed - INTRO_WALK_TIME) / 700));
+    rect(0, 0, INTRO_WIDTH, INTRO_HEIGHT);
+  }
 }
 
 //Title card. The stone beats under the name.

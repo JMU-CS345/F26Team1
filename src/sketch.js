@@ -77,6 +77,25 @@ function setup() {
   textAlign(CENTER, CENTER);
   noSmooth();
   loadTownSprites();
+  stopBrowserDefaults();
+}
+
+//The browser must not react to game input. No right click menu over an enemy,
+//no page scroll on Space or the arrows, no dragging or selecting the canvas.
+function stopBrowserDefaults() {
+  document.addEventListener("contextmenu", function (event) { event.preventDefault(); });
+  document.addEventListener("dragstart", function (event) { event.preventDefault(); });
+  document.addEventListener("selectstart", function (event) { event.preventDefault(); });
+  document.addEventListener("keydown", function (event) {
+    let scrollKeys = [32, 37, 38, 39, 40];
+    if (scrollKeys.indexOf(event.keyCode) !== -1 && event.target === document.body) {
+      event.preventDefault();
+    }
+  });
+  document.addEventListener("mousedown", function (event) {
+    //Middle click would start autoscroll
+    if (event.button === 1) event.preventDefault();
+  });
 }
 
 function draw() {
@@ -100,6 +119,7 @@ function draw() {
       // checkDoors() might have switched us into a town.
       if (screen === "game") {
         collectCurrentRoomLootChest();
+        collectNearbyHeart(currentRoom, playerRow, playerCol, player);
         const pickup = collectNearbyLoot(currentRoom, playerRow, playerCol, progression);
         if (pickup) itemNotification = { pickup, startedAt: gameMillis() };
         const now = gameMillis();
@@ -138,6 +158,7 @@ function draw() {
       shakeRoom(gameMillis());
       drawRoom(currentRoom, dungeon.theme);
       drawCollectibles(currentRoom, gameMillis());
+      drawFloorHearts(currentRoom, gameMillis());
       //If attacking is true draw the weapon's attack
       if (weaponAttacking) {
         drawAttack(tileToPixelX(playerCol), tileToPixelY(playerRow), currentWeaponType,
@@ -170,6 +191,11 @@ function draw() {
     }
   } else if (screen === "intro") {
     drawStoryIntro(millis());
+    if (introAutoDone(millis())) finishIntro();
+  } else if (screen === "ending") {
+    let hovered = endingButtonAt(mouseX, mouseY);
+    if (hovered) endingPick = hovered;
+    drawStoryEnding(millis());
   } else if (screen === "town") {
     drawTown();
   } else if (screen === "victory") {
@@ -303,7 +329,9 @@ function finishDungeon() {
   if (dungeonNumber >= 3) {
     finishedThreeDungeons = true;
     runEndedAt = gameMillis();
-    beginVictory();
+    //The story ending plays first, then the victory screen and credits
+    startEnding(millis());
+    screen = "ending";
     return;
   }
 
@@ -607,6 +635,8 @@ function checkEnemyPlayerContact() {
       const before = progression.getGold();
       progression.rewardDefeat(enemy, dungeonNumber);
       showGold(progression.getGold() - before, enemy.row, enemy.col);
+      dropLootFromEnemy(currentRoom, enemy, dungeonNumber);
+      dropHeartFromEnemy(currentRoom, enemy);
       if (enemy.isBoss) shakeUntil = gameMillis() + 180;
       if (enemy.isBoss && enemy.kind === "archmage") clearBossBolts();
       continue;
@@ -692,6 +722,14 @@ function mouseClicked() {
     }
     return;
   }
+  if (screen === "ending") {
+    let picked = endingButtonAt(mouseX, mouseY);
+    if (picked) endingPick = picked;
+    if (advanceEnding(millis())) {
+      beginVictory();
+    }
+    return;
+  }
   if (screen === "town" && portalConfirmationOpen) {
     let choice = getPortalDialogChoice(mouseX, mouseY);
     if (choice === "yes") {
@@ -758,6 +796,20 @@ function keyPressed(event) {
       advanceStoryDialog();
     } else if (keyCode === ESCAPE) {
       closeStoryDialog();
+    }
+    return false;
+  }
+  //The ending. Left and right pick, Enter confirms or turns the page, Escape skips to the credits
+  if (screen === "ending") {
+    if (keyCode === LEFT_ARROW || key === "a" || key === "A") endingPick = "keep";
+    if (keyCode === RIGHT_ARROW || key === "d" || key === "D") endingPick = "break";
+    if (keyCode === ENTER) {
+      if (advanceEnding(millis())) {
+        beginVictory();
+      }
+    } else if (keyCode === ESCAPE) {
+      skipEnding();
+      beginVictory();
     }
     return false;
   }
