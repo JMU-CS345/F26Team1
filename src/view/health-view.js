@@ -11,6 +11,25 @@ function loadHeartImages() {
   heartImages.empty = loadImage("assets/heart-empty.png");
 }
 
+//Hearts lying on the dungeon floor, bobbing a little
+function drawFloorHearts(room, now) {
+  if (!room.hearts || room.hearts.length === 0) return;
+  const tile = getTileSize();
+  const size = Math.min(26, tile * 0.42);
+  push();
+  imageMode(CENTER);
+  noStroke();
+  for (const heart of room.hearts) {
+    const x = tileToPixelX(heart.col + 0.5);
+    const y = tileToPixelY(heart.row + 0.5);
+    const bob = Math.sin(now / 300 + heart.phase) * tile * 0.05;
+    fill(0, 95);
+    ellipse(x, y + size / 2, size * 0.8, size * 0.2);
+    image(heartImages.full, x, y + bob, size, size);
+  }
+  pop();
+}
+
 //One heart per max health, full ones first then empty ones.
 //Sits under the dungeon label.
 function drawPlayerHealth(player) {

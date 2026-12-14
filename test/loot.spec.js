@@ -76,4 +76,47 @@ describe("Dungeon collectibles", () => {
     expect(progress.inventory.size).toBe(0);
     expect(progress.getGold()).toBe(0);
   });
+
+  it("mobs drop an item one time in five and bosses always do", () => {
+    const dungeon = generateDungeon(77, 2);
+    const room = dungeon.rooms[dungeon.startRow][dungeon.startCol];
+    const before = room.collectibles.length;
+    const slime = { type: "slime", row: 5.5, col: 7.5, isBoss: false };
+    expect(dropLootFromEnemy(room, slime, 2, 0.5)).toBeNull();
+    expect(room.collectibles.length).toBe(before);
+    const drop = dropLootFromEnemy(room, slime, 2, 0.1, 0.5, 0.5);
+    expect(drop).not.toBeNull();
+    expect(drop.row).toBe(5);
+    expect(drop.col).toBe(7);
+    expect(LOOT_CATALOG[drop.itemId]).toBeDefined();
+    expect(room.collectibles.length).toBe(before + 1);
+    //A second kill on the same tile lands next to the first drop, not on top of it
+    const second = dropLootFromEnemy(room, slime, 2, 0.0, 0.5, 0.5);
+    expect(second.row + "," + second.col).not.toBe("5,7");
+    expect(room.collectibles.filter(d => d.row === 5 && d.col === 7).length).toBe(1);
+    const boss = { type: "golem", row: 6.5, col: 9.5, isBoss: true };
+    expect(dropLootFromEnemy(room, boss, 2, 0.99, 0.5, 0.5)).not.toBeNull();
+    expect(ENEMY_DROP_CHANCE).toBe(0.2);
+  });
+
+  it("mobs drop a heart a quarter of the time and it heals one when you are hurt", () => {
+    const dungeon = generateDungeon(78, 1);
+    const room = dungeon.rooms[dungeon.startRow][dungeon.startCol];
+    const slime = { type: "slime", row: 5.5, col: 7.5, isBoss: false };
+    expect(dropHeartFromEnemy(room, slime, 0.5)).toBeNull();
+    const heart = dropHeartFromEnemy(room, slime, 0.1);
+    expect(heart.row).toBe(5);
+    expect(heart.col).toBe(7);
+    expect(room.hearts.length).toBe(1);
+    const hero = makePlayer();
+    //Full health walks right over it
+    expect(collectNearbyHeart(room, 5.5, 7.5, hero)).toBe(false);
+    expect(room.hearts.length).toBe(1);
+    hero.health = 2;
+    expect(collectNearbyHeart(room, 9.5, 2.5, hero)).toBe(false);
+    expect(collectNearbyHeart(room, 5.5, 7.5, hero)).toBe(true);
+    expect(hero.health).toBe(3);
+    expect(room.hearts.length).toBe(0);
+    expect(HEART_DROP_CHANCE).toBe(0.25);
+  });
 });
